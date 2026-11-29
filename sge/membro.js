@@ -267,6 +267,17 @@ window.memFecharLicaoEbd = function(){
 /* ---------- MEU FINANCEIRO ---------- */
 const _memNumSemana = s => { const m = String(s || '').match(/\d+/); return m ? +m[0] : 99; };
 const _memParseValor = v => { if (typeof v === 'number') return v; let s = String(v ?? '0').replace(/[^\d.,-]/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); return parseFloat(s) || 0; };
+/* Índice do mês tolerante a formato — aceita 'Janeiro', 'janeiro ', 'JAN', '01'/'1'.
+   Mês irreconhecível vai para o fim (99) em vez de furar a ordenação (-1 no topo). */
+const _memIdxMes = s => {
+  const lista = (typeof MESES_ORD !== 'undefined' ? MESES_ORD : ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro']);
+  const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const t = norm(s);
+  const i = lista.findIndex(m => norm(m) === t || norm(m).slice(0, 3) === t);
+  if (i >= 0) return i;
+  const n = parseInt(t, 10);
+  return n >= 1 && n <= 12 ? n - 1 : 99;
+};
 const _memFormaPagto = det => {
   try {
     const ps = typeof det === 'string' ? JSON.parse(det || '[]') : (det || []);
@@ -479,7 +490,7 @@ window.renderMembroFinanceiro = async function(anoSel) {
     return;
   }
   const m = r.membro;
-  const lancs = (r.lancamentos || []).map(l => ({ ...l, _v: _memParseValor(l.valor), _p: (+l.ano || 0) * 100 + (typeof MESES_ORD !== 'undefined' ? MESES_ORD.indexOf(l.mes) : 0), _s: _memNumSemana(l.semana) }))
+  const lancs = (r.lancamentos || []).map(l => ({ ...l, _v: _memParseValor(l.valor), _p: (+l.ano || 0) * 100 + _memIdxMes(l.mes), _s: _memNumSemana(l.semana) }))
     .filter(l => l._v > 0)
     .sort((a, b) => (b._p - a._p) || (b._s - a._s));
   const anos = [...new Set(lancs.map(l => String(l.ano)))].sort((a, b) => +b - +a);
@@ -491,7 +502,7 @@ window.renderMembroFinanceiro = async function(anoSel) {
   const totalGeral = lancs.reduce((t, l) => t + l._v, 0);
   const mesesGrp = {};
   doAno.forEach(l => { (mesesGrp[l.mes] = mesesGrp[l.mes] || []).push(l); });
-  const mesesOrd = Object.keys(mesesGrp).sort((a, b) => (typeof MESES_ORD !== 'undefined' ? MESES_ORD.indexOf(a) - MESES_ORD.indexOf(b) : 0));
+  const mesesOrd = Object.keys(mesesGrp).sort((a, b) => _memIdxMes(a) - _memIdxMes(b));
   c.innerHTML = `
     ${memHeader('fa-hand-holding-heart', _OURO, 'Meu Financeiro', 'Seus dízimos e ofertas — só você vê')}
     ${_memFinHero(m)}

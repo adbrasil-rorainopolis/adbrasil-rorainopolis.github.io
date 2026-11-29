@@ -130,6 +130,7 @@ async function obterHistoricoDizimos(idMembro, anoDe, mesDe, anoAte, mesAte){
     if (pIni && p < pIni) continue;
     if (pFim && p > pFim) continue;
     const v = parseValor(r.valor);
+    if (v <= 0) continue; // semana zerada não é contribuição — paridade com meu_financeiro
     let forma = 'Espécie';
     try {
       const parcelas = typeof r.detalhes_parcelas === 'string' ? JSON.parse(r.detalhes_parcelas || '[]') : (r.detalhes_parcelas || []);
@@ -742,7 +743,7 @@ function finRenderRol(){
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div><span class="text-[10px] font-bold uppercase opacity-60 block mb-1">Status</span>${selF('dz-status', [['Todos','Todos'],['Ativos','Ativos'],['Inativos','Inativos'],['Com Telefone','Com Telefone'],['Sem Telefone','Sem Telefone']], F.filtros.status)}</div>
-          <div><span class="text-[10px] font-bold uppercase opacity-60 block mb-1">Busca</span><input id="dz-busca" value="${esc(F.filtros.busca)}" oninput="dzBuscaDigitar()" placeholder="Nome, ID ou telefone…" class="w-full px-2 py-1.5 rounded-lg border text-xs" style="background:var(--bg-input);border-color:var(--border-color);color:var(--text-main)"></div>
+          <div><span class="text-[10px] font-bold uppercase opacity-60 block mb-1">Busca</span><input id="dz-busca" value="${esc(F.filtros.busca)}" oninput="dzBuscaDigitar()" placeholder="Nome ou ID…" class="w-full px-2 py-1.5 rounded-lg border text-xs" style="background:var(--bg-input);border-color:var(--border-color);color:var(--text-main)"></div>
         </div>
         <button onclick="dzCarregar()" class="w-full py-2.5 rounded-xl text-xs font-bold text-white cursor-pointer" style="background:linear-gradient(135deg,#7c3aed,#8b5cf6)"><i class="fa-solid fa-magnifying-glass mr-1.5"></i>Filtrar dizimistas</button>
       </div>
@@ -834,7 +835,6 @@ window.dzCarregar = async function(){
         <div class="flex-1 min-w-0">
           <p class="font-bold text-xs truncate">${esc(m.nome)}</p>
           <p class="text-[10px] opacity-60 truncate">${esc(m.conselho)} • ${esc(m.congregacao)}</p>
-          <p class="text-[10px] opacity-50 font-mono">${esc(m.telefone)}</p>
         </div>
         <div class="flex flex-col items-end gap-1.5 shrink-0">
           <span class="px-2 py-0.5 rounded-full text-[9px] font-bold border ${ativo ? 'text-emerald-500 border-emerald-500/30 bg-emerald-500/10' : 'text-red-500 border-red-500/30 bg-red-500/10'}">${m.status}</span>
@@ -893,18 +893,46 @@ window.dzFiltrarHist = async function(){
         <div class="border rounded-xl p-2 text-center" style="background:var(--bg-card);border-color:var(--border-color)"><p class="text-[9px] font-bold uppercase opacity-50">Meses</p><p class="font-black text-xs tabular-nums">${mesesDist}</p></div>
         <div class="border rounded-xl p-2 text-center" style="background:var(--bg-card);border-color:var(--border-color)"><p class="text-[9px] font-bold uppercase opacity-50">Média/lanç.</p><p class="font-black text-xs tabular-nums text-emerald-500">${moeda(r.total_registros ? r.total_acumulado / r.total_registros : 0)}</p></div>
       </div>
-      ${r.historico.map(h => `<div class="border rounded-xl p-3" style="background:var(--bg-card);border-color:var(--border-color)">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-xs font-bold">${esc(h.mes)}/${esc(h.ano)} • ${esc(h.semana)}</p>
-          <strong class="text-xs text-emerald-500 tabular-nums">${moeda(h.valor)}</strong>
+      ${(() => {
+        const grupos = new Map();
+        r.historico.forEach(h => { const k = `${h.ano}|${h.mes}`; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(h); });
+        const chaves = [...grupos.keys()].sort((a, b) => {
+          const [aA, aM] = a.split('|'), [bA, bM] = b.split('|');
+          return (+bA) - (+aA) || MESES_ORD.indexOf(aM) - MESES_ORD.indexOf(bM);
+        });
+        return chaves.map(k => {
+          const [anoG, mesG] = k.split('|');
+          const itens = grupos.get(k);
+          const totalMes = itens.reduce((t, h) => t + h.valor, 0);
+          const kId = k.replace(/[^a-z0-9]/gi, '_');
+          return `<div class="border rounded-xl overflow-hidden" style="background:var(--bg-card);border-color:var(--border-color)">
+        <div class="p-3 flex items-center justify-between gap-2 cursor-pointer select-none" onclick="document.getElementById('dzh-grp-${kId}').classList.toggle('hidden');document.getElementById('dzh-ico-${kId}').style.transform=document.getElementById('dzh-grp-${kId}').classList.contains('hidden')?'':'rotate(90deg)'">
+          <div class="flex items-center gap-2 min-w-0">
+            <i id="dzh-ico-${kId}" class="fa-solid fa-chevron-right text-[9px] text-purple-400 transition-transform shrink-0"></i>
+            <div class="min-w-0">
+              <p class="text-xs font-bold">${esc(mesG)}/${esc(anoG)}</p>
+              <p class="text-[9px] opacity-50">${itens.length} contribuição(ões)</p>
+            </div>
+          </div>
+          <strong class="text-xs text-emerald-500 tabular-nums shrink-0">${moeda(totalMes)}</strong>
         </div>
-        <p class="text-[10px] opacity-60 mt-1">${esc(h.conselho)} • ${esc(h.congregacao)}</p>
-        <div class="flex items-center gap-2 mt-1.5">
-          <span class="px-1.5 py-0.5 rounded text-[9px] font-bold" style="background:var(--bg-input)">${esc(h.forma)}</span>
-          <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${/enviado|confirmado/i.test(h.status) ? 'text-emerald-500' : 'text-amber-500'}" style="background:var(--bg-input)">${esc(h.status)}</span>
-          <span class="text-[9px] opacity-50 ml-auto">${esc(h.data)}</span>
+        <div id="dzh-grp-${kId}" class="hidden border-t divide-y" style="border-color:var(--border-color)">
+          ${itens.map(h => `<div class="p-3">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-bold">${esc(h.semana)}</p>
+              <strong class="text-[11px] text-emerald-500 tabular-nums">${moeda(h.valor)}</strong>
+            </div>
+            <p class="text-[10px] opacity-60 mt-0.5">${esc(h.conselho)} • ${esc(h.congregacao)}</p>
+            <div class="flex items-center gap-2 mt-1.5">
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold" style="background:var(--bg-input)">${esc(h.forma)}</span>
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${/enviado|confirmado/i.test(h.status) ? 'text-emerald-500' : 'text-amber-500'}" style="background:var(--bg-input)">${esc(h.status)}</span>
+              <span class="text-[9px] opacity-50 ml-auto">${esc(h.data)}</span>
+            </div>
+          </div>`).join('')}
         </div>
-      </div>`).join('')}`;
+      </div>`;
+        }).join('');
+      })()}`;
   } catch(e){
     corpo.innerHTML = `<p class="text-center text-xs text-red-500 py-8">${esc(e.message || 'Falha ao carregar histórico.')}</p>`;
   }
@@ -7203,7 +7231,7 @@ function _semModal(){
         <div><span class="text-[10px] font-bold uppercase opacity-60 block mb-1">Conselho</span><select id="semm-conselho" onchange="semMudaConselhoModal()" class="w-full px-2 py-2 rounded-lg border text-xs" style="background:var(--bg-input);border-color:var(--border-color);color:var(--text-main)"></select></div>
         <div><span class="text-[10px] font-bold uppercase opacity-60 block mb-1">Congregação</span><select id="semm-congregacao" class="w-full px-2 py-2 rounded-lg border text-xs" style="background:var(--bg-input);border-color:var(--border-color);color:var(--text-main)"></select></div>
         <div><span class="text-[10px] font-bold uppercase opacity-60 block mb-1">Nome completo</span><input id="semm-nome" placeholder="Nome do irmão(ã)" class="w-full px-2 py-2 rounded-lg border text-xs" style="background:var(--bg-input);border-color:var(--border-color);color:var(--text-main)"></div>
-        <div><span class="text-[10px] font-bold uppercase opacity-60 block mb-1">Telefone (com DDD — opcional)</span><input id="semm-tel" inputmode="tel" placeholder="(95) 9 9999-9999" oninput="semMascaraTel(this)" class="w-full px-2 py-2 rounded-lg border text-xs" style="background:var(--bg-input);border-color:var(--border-color);color:var(--text-main)"></div>
+        <div class="hidden"><span class="text-[10px] font-bold uppercase opacity-60 block mb-1">Telefone (com DDD — opcional)</span><input id="semm-tel" inputmode="tel" placeholder="(95) 9 9999-9999" oninput="semMascaraTel(this)" class="w-full px-2 py-2 rounded-lg border text-xs" style="background:var(--bg-input);border-color:var(--border-color);color:var(--text-main)"></div>
         <button id="semm-btn" onclick="semSalvarNovoMembro()" class="w-full py-3 rounded-xl text-xs font-bold text-white cursor-pointer" style="background:linear-gradient(135deg,#059669,#10b981)"><i class="fa-solid fa-user-plus mr-1.5"></i>Cadastrar membro</button>
       </div>
     </div>`;
@@ -7293,6 +7321,39 @@ function _semProximoId(){
   return String(n).padStart(6, '0');
 }
 
+/* Detecção de possível cadastro duplicado — avisa quando já existe membro
+   com nome igual (ignorando acentos), contido ou com pequena variação de
+   grafia. É só aviso: xarás legítimos existem, o usuário decide. */
+function _normNomeMembro(v){
+  return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+function _distEdicaoNome(a, b){
+  const m = a.length, n = b.length;
+  if (!m) return n; if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++){
+    const cur = [i];
+    for (let j = 1; j <= n; j++){
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+function _semNomesParecidos(nome, idIgnorar){
+  const alvo = _normNomeMembro(nome);
+  if (alvo.length < 3) return [];
+  return (F.membros || []).filter(m => {
+    const mid = String(m.id || '');
+    if ((idIgnorar && _idMatch(mid, idIgnorar)) || mid.startsWith('TMP')) return false;
+    const outro = _normNomeMembro(m.nome);
+    if (!outro) return false;
+    if (outro === alvo) return true;
+    if (outro.includes(alvo) || alvo.includes(outro)) return Math.min(outro.length, alvo.length) >= 8;
+    return Math.min(outro.length, alvo.length) >= 6 && _distEdicaoNome(alvo, outro) <= 2;
+  });
+}
+
 window.semSalvarNovoMembro = async function(){
   const edit = F.membroEdit;
   if (!semPodeEditar()){ toast(edit ? 'Seu perfil não pode editar membros.' : 'Seu perfil não pode cadastrar membros.'); return; }
@@ -7305,6 +7366,19 @@ window.semSalvarNovoMembro = async function(){
   if (btn){ btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i>${edit ? 'Salvando…' : 'Cadastrando…'}`; }
   try {
     await carregarMembros();
+    const parecidos = _semNomesParecidos(nome, edit?.id);
+    if (parecidos.length){
+      const lista = parecidos.slice(0, 3).map(m => `• ${esc(m.nome)} — ID ${esc(m.id)} (${esc(m.conselho || '')} / ${esc(m.congregacao || '')}${m.status === 'Ativo' ? '' : ' • INATIVO'})`).join('<br>');
+      const okDup = await rcmConfirmar({
+        titulo: 'Nome parecido já cadastrado', icone: 'fa-user-check', cor: '#f59e0b',
+        okTexto: 'Salvar mesmo assim', naoTexto: 'Revisar',
+        msg: `Encontrado(s) no rol:<br>${lista}${parecidos.length > 3 ? '<br>• ...' : ''}<br><br>Confirma que é outra pessoa?`
+      });
+      if (!okDup){
+        if (btn){ btn.disabled = false; btn.innerHTML = edit ? '<i class="fa-solid fa-floppy-disk mr-1.5"></i>Salvar alterações' : '<i class="fa-solid fa-user-plus mr-1.5"></i>Cadastrar membro'; }
+        return;
+      }
+    }
     const id = edit ? edit.id : _semProximoId();
     let r = await api('salvar_membro', {
       membro: { id, conselho, congregacao, nome, telefone: tel },
