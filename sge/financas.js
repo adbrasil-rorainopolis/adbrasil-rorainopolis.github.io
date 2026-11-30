@@ -9386,10 +9386,11 @@ window.dcpAlternarCartaoTodos = async function(pago){
   let erros = 0;
   for (const d of alvo){
     const r = await api('pagar_despesa_fixa', { id: d.id, pago }, sessao()?.token);
-    if (!r?.ok) erros++;
+    if (r?.ok) d.pago_em = r.pago_em || '';
+    else erros++;
   }
   if (erros) toast(`${erros} débito(s) do cartão não atualizaram.`);
-  _dcpRenderLista('conta');
+  _dcpRenderCache('conta');
 };
 function _dcpCard(d, comCartao){
   const pago = !!d.pago_em, vencida = _dcpVencida(d);
@@ -9415,6 +9416,14 @@ async function _dcpRenderLista(forma){
   const ano = el(ehCartao ? 'dct-ano' : 'dcp-ano')?.value, mes = el(ehCartao ? 'dct-mes' : 'dcp-mes')?.value;
   corpo.innerHTML = '<p class="text-center text-xs py-6 opacity-60"><span class="spin inline-block mr-2"></span>Carregando…</p>';
   dcpCache = await _dcpListar(ano, mes);
+  _dcpRenderCache(forma);
+}
+/* Renderiza Contas/Cartão a partir do cache — usado após cada alteração para
+   não repetir a consulta à API a cada clique. */
+function _dcpRenderCache(forma){
+  const ehCartao = forma === 'cartao';
+  const corpo = el(ehCartao ? 'dct-corpo' : 'dcp-corpo');
+  if (!corpo) return;
   const lista = dcpCache.filter(d => ehCartao ? d.forma === 'cartao' : (d.forma || 'conta') === 'conta');
   /* Contas: o cartão do campo entra como linha única (sem destino automático —
      esses já saem nas abas de prestação próprias). Ordena por vencimento. */
@@ -9609,15 +9618,23 @@ window.dcpSalvarForm = async function(forma){
     descricao, valor_previsto: valor, grupo_dre: body.grupo_dre,
     data_compra: body.data_compra, vencimento: body.vencimento,
     import_ref: ant?.import_ref || '' }]);
+  /* Upsert no cache local — evita reconsultar a API só pra refletir o save. */
+  const item = { ...(ant || {}), ...body, id: dcpEditId || r.id || '',
+    quitacao: ant?.quitacao || {}, pago_em: ant?.pago_em || '',
+    import_ref: ant?.import_ref || '', criado_em: ant?.criado_em || '' };
+  const ix = dcpCache.findIndex(x => x.id === item.id);
+  if (ix >= 0) dcpCache[ix] = item; else dcpCache.push(item);
   dcpEditId = null;
   el(ehCartao ? 'dct-form' : 'dcp-form').innerHTML = '';
-  _dcpRenderLista(forma);
+  _dcpRenderCache(forma);
 };
 
 window.dcpMarcarPaga = async function(id, pago){
   const r = await api('pagar_despesa_fixa', { id, pago }, sessao()?.token);
   if (!r?.ok) { toast(r?.erro || 'Falha ao registrar baixa.'); return; }
-  _dcpRenderLista(DF.sub === 'cartao' ? 'cartao' : 'conta');
+  const d = dcpCache.find(x => x.id === id);
+  if (d) d.pago_em = r.pago_em || '';
+  _dcpRenderCache(DF.sub === 'cartao' ? 'cartao' : 'conta');
 };
 
 window.dcpRemover = async function(id){
@@ -9626,7 +9643,8 @@ window.dcpRemover = async function(id){
   const r = await api('excluir_despesa_fixa', { id }, sessao()?.token);
   if (!r?.ok) { toast(r?.erro || 'Falha ao remover.'); return; }
   _dcSincronizarDestinos([{ ...d, grupo_dre: '' }]);
-  _dcpRenderLista(DF.sub === 'cartao' ? 'cartao' : 'conta');
+  dcpCache = dcpCache.filter(x => x.id !== id);
+  _dcpRenderCache(DF.sub === 'cartao' ? 'cartao' : 'conta');
 };
 
 window.dcpWhats = async function(forma){
