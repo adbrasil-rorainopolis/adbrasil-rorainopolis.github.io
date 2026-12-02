@@ -1656,10 +1656,8 @@ window.gestaoCopiarSituacao = async function(){
   const a = res.atual || {}, comp = res.comparativos || {}, ant = comp.mes_anterior || {};
   const anual = comp.media_anual || {}, yoy = comp.mesmo_mes_ano_anterior || {};
   const equiv = comp.mes_anterior_equiv || {}, proj = res.projecao || {}, ciclo = res.ciclo || {};
-  const verDin = (typeof sgeEhAdmin === 'function' && sgeEhAdmin()) && !res.escopo_restrito;
-  /* Saldo negativo em destaque: (R$ X)! — facilita a leitura rápida de
-     déficit/caixa negativo quando colado no WhatsApp. */
-  const sinal = v => num(v) < 0 ? `(${moeda(Math.abs(num(v)))}) ❗ *NEGATIVO*` : moeda(v);
+  /* Mensagem pública: apenas arrecadação — sem despesas, resultado, caixa
+     ou alertas de austeridade (dados internos do tesoureiro). */
   const L = [];
   const per = `${res.periodo?.mes || ''}/${res.periodo?.ano || ''}`.toUpperCase();
   L.push(`📊 *SITUAÇÃO FINANCEIRA — ${per}*`);
@@ -1669,22 +1667,6 @@ window.gestaoCopiarSituacao = async function(){
   L.push('💰 *RESUMO DO MÊS*');
   L.push(`🟢 Entradas: *${moeda(a.entradas)}*`);
   L.push(`   ▸ Dízimos ${moeda(a.dizimos)} · Ofertas ${moeda(a.ofertas)}`);
-  if (verDin){
-    const r = num(a.saldo_liquido);
-    const cx = num(a.saldo_campo);
-    L.push(`🔴 Despesas: *${moeda(a.despesas)}*`);
-    L.push(`${r >= 0 ? '📈' : '📉'} Resultado: *${sinal(r)}* ${r >= 0 ? '(superávit)' : '⚠️ (déficit)'}`);
-    L.push(`🏦 Caixa acumulado: *${sinal(cx)}*`);
-    if (r < 0 || cx < 0){
-      const partes = [];
-      if (r < 0) partes.push(`as despesas superaram as entradas em *${moeda(Math.abs(r))}*`);
-      if (cx < 0) partes.push(`o caixa acumulado está negativo em *${moeda(Math.abs(cx))}*`);
-      L.push('');
-      L.push('🚨 *ALERTA — AUSTERIDADE MÁXIMA*');
-      L.push(`No período, ${partes.join(' e ')}.`);
-      L.push('Recomenda-se *austeridade máxima*: suspender gastos não essenciais, adiar despesas programadas e priorizar apenas obrigações inadiáveis até o caixa voltar ao positivo.');
-    }
-  }
   const sems = a.semanas || [];
   if (sems.length){
     const ultSemComDados = sems.reduce((m, s, i) => s.tem_dados ? i : m, -1);
@@ -1723,7 +1705,7 @@ window.gestaoCopiarSituacao = async function(){
     if (proj.semanas_restantes) projs.push(`   ▸ Restam ${proj.semanas_restantes} semana${proj.semanas_restantes > 1 ? 's' : ''} no ciclo`);
   }
   if (projs.length){ L.push(''); L.push('🔮 *PROJEÇÕES*'); L.push(''); L.push(...projs); }
-  const ins = (res.insights || []).slice(0, 4);
+  const ins = (res.insights || []).filter(i => !/despes/i.test(i.texto || '')).slice(0, 4);
   if (ins.length){
     L.push(''); L.push('📌 *PONTOS DO MÊS*'); L.push('');
     ins.forEach(i => {

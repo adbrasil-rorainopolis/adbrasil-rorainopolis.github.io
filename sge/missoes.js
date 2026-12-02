@@ -947,20 +947,24 @@ async function renderMisMetas(){
   const anoAtual = String(new Date().getFullYear());
   if (!anos.includes(anoAtual)) anos.push(anoAtual);
   M.metasAno = M.metasAno || anoAtual;
+  M.metasMes = M.metasMes || (M.metasAno === anoAtual ? ORDEM_MESES_M[new Date().getMonth()] : 'Dezembro');
   corpo.innerHTML = `
     <div class="space-y-3">
       <div class="border rounded-2xl p-3 space-y-2.5" style="background:var(--bg-card);border-color:var(--border-color)">
-        <div class="flex items-center gap-2">
-          <div class="flex-1"><span class="text-[10px] font-bold uppercase opacity-60 block mb-1">Exercício</span>${selM('metas-ano-sel', anos.map(a => [a, a]), M.metasAno, 'misMetasAno()')}</div>
-          <button onclick="abrirModalMetasM()" class="mt-4 px-3 py-2 rounded-xl border text-[10px] font-bold cursor-pointer" style="border-color:var(--border-color)"><i class="fa-solid fa-gear text-emerald-400 mr-1"></i>Configurar</button>
-          <button onclick="misCopiarWhatsapp()" class="mt-4 px-3 py-2 rounded-xl border text-[10px] font-bold cursor-pointer" style="border-color:var(--border-color)"><i class="fa-brands fa-whatsapp text-emerald-400 mr-1"></i>Copiar</button>
+        <div class="flex items-end gap-2 flex-wrap">
+          <div class="flex-1 min-w-24"><span class="text-[10px] font-bold uppercase opacity-60 block mb-1">Exercício</span>${selM('metas-ano-sel', anos.map(a => [a, a]), M.metasAno, 'misMetasAno()')}</div>
+          <div class="flex-1 min-w-24"><span class="text-[10px] font-bold uppercase opacity-60 block mb-1">Mês do resumo</span>${selM('metas-mes-sel', ORDEM_MESES_M.map(m2 => [m2, m2]), M.metasMes, 'misMetasMes()')}</div>
+          <button onclick="abrirModalMetasM()" class="px-3 py-2 rounded-xl border text-[10px] font-bold cursor-pointer" style="border-color:var(--border-color)"><i class="fa-solid fa-gear text-emerald-400 mr-1"></i>Configurar</button>
+          <button onclick="misCopiarWhatsapp()" class="px-3 py-2 rounded-xl border text-[10px] font-bold cursor-pointer" style="border-color:var(--border-color)"><i class="fa-brands fa-whatsapp text-emerald-400 mr-1"></i>Copiar</button>
         </div>
+        <p class="text-[9px] opacity-50">O resumo WhatsApp sai no mês escolhido — dele para trás no exercício.</p>
       </div>
       <div id="mis-metas-corpo"><div class="flex items-center justify-center gap-2.5 py-14 text-xs" style="color:var(--text-muted)"><div class="spin"></div>Calculando projeção…</div></div>
     </div>`;
   await _renderMisMetasCorpo();
 }
 window.misMetasAno = function(){ M.metasAno = $m('metas-ano-sel')?.value || M.metasAno; _renderMisMetasCorpo(); };
+window.misMetasMes = function(){ M.metasMes = $m('metas-mes-sel')?.value || M.metasMes; };
 
 async function _renderMisMetasCorpo(){
   const box = $m('mis-metas-corpo'); if (!box) return;
@@ -1030,15 +1034,15 @@ window.misCopiarWhatsapp = async function(){
   toast('Montando resumo de Missões…');
   const anoAtual = String(new Date().getFullYear());
   const ano = String(M.metasAno || anoAtual);
-  const mesRef = ano === anoAtual ? ORDEM_MESES_M[new Date().getMonth()] : 'Dezembro';
+  const mesRef = M.metasMes || (ano === anoAtual ? ORDEM_MESES_M[new Date().getMonth()] : 'Dezembro');
   const r = await SGEG.gestaoMissoesResumo(ano, mesRef);
   if (!r){ toast('Não foi possível montar o resumo de Missões.'); return; }
   const L = [];
-  L.push(`🌍 *MISSÕES — ${ano === anoAtual ? String(mesRef).toUpperCase() + '/' + ano : 'ANO ' + ano}*`);
+  L.push(`🌍 *MISSÕES — ${String(mesRef).toUpperCase()}/${ano}*`);
   L.push('⛪ AD Brasil · Campo de Rorainópolis');
   L.push('');
   L.push('💰 *ARRECADAÇÃO*');
-  if (ano === anoAtual) L.push(`🟢 No mês (${mesRef}): *${moedaM(r.mes_atual)}*`);
+  L.push(`🟢 No mês (${mesRef}): *${moedaM(r.mes_atual)}*`);
   if (r.total_anteriores > 0) L.push(`📦 Meses anteriores: ${moedaM(r.total_anteriores)}`);
   L.push(`📥 Acumulado do ano: *${moedaM(r.parcial_ano)}*`);
   if (r.meta_ano){
