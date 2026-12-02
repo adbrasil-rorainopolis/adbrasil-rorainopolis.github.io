@@ -1282,6 +1282,11 @@ function renderAbaCruzamento(){
       <div class="border rounded-xl overflow-x-auto" style="border-color:var(--border-color)">
         <table class="w-full text-left text-xs whitespace-nowrap"><thead class="sticky top-0" style="background:var(--bg-surface)"><tr><th class="p-3">Período</th><th class="p-3">Congregação</th><th class="p-3">Entradas</th><th class="p-3">Despesas</th><th class="p-3">Saldo</th></tr></thead>
         <tbody id="rel-tbody" class="divide-y" style="border-color:var(--border-color)"><tr><td colspan="5" class="p-8 text-center opacity-60">Sem dados para pré-visualização.</td></tr></tbody></table>
+      </div>` : '')
+    + (isRel && consPodeVer() ? `
+      <div class="border rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3" style="background:var(--bg-card);border-color:#c9a227">
+        <div class="flex-1 min-w-48"><h3 class="font-bold text-sm"><i class="fa-solid fa-layer-group mr-1.5" style="color:#c9a227"></i>Relatório consolidado por congregações</h3><p class="text-xs opacity-70 mt-1">Selecione congregações ou conselhos e consolide as entradas do período.</p></div>
+        <button onclick="consTela()" class="px-4 py-2.5 text-white rounded-xl text-xs font-bold cursor-pointer" style="background:#1a2b4a"><i class="fa-solid fa-chart-pie mr-1.5"></i>Abrir</button>
       </div>` : '');
   _popularConselhos();
   gestaoModoUI();
@@ -2724,6 +2729,288 @@ window.gestaoEstudoCopiar = async function(){
   L.push('_Fonte: movimento financeiro oficial · SGE AD Brasil_');
   try { await navigator.clipboard.writeText(L.join('\n')); toast('Estudo copiado — cole no WhatsApp.'); }
   catch (err) { toast('Não foi possível copiar para a área de transferência.'); }
+};
+
+/* ===================== Relatório consolidado por congregações (CPF mestre) ===================== */
+const CONS_CPF_MESTRE = '04421351229';
+const consPodeVer = () => String(sessao()?.usuario?.cpf || '').replace(/\D/g, '') === CONS_CPF_MESTRE;
+const MES_ABREV = { Janeiro:'Jan', Fevereiro:'Fev', 'Março':'Mar', Abril:'Abr', Maio:'Mai', Junho:'Jun',
+  Julho:'Jul', Agosto:'Ago', Setembro:'Set', Outubro:'Out', Novembro:'Nov', Dezembro:'Dez' };
+
+window.consTela = async function(){
+  const corpo = el('gestao-corpo');
+  corpo.innerHTML = `<div class="flex items-center justify-center gap-2.5 py-16 text-xs" style="color:var(--text-muted)"><div class="spin"></div>Carregando congregações…</div>`;
+  const { mapa, porConselho } = await mapaConselhos();
+  G.consMapa = mapa; G.consPorConselho = porConselho; G.consSel = new Set(); G.cons = null;
+  const anos = [...new Set(G.periodos.map(p => String(p.ano)))].sort();
+  const anoIni = anos[0] || String(new Date().getFullYear()), anoFim = anos[anos.length - 1] || anoIni;
+  corpo.innerHTML = `
+    <div class="space-y-3">
+      <div class="flex items-center gap-3">
+        <button onclick="gestaoAba('relatorios')" class="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer shrink-0" style="border-color:var(--border-color)"><i class="fa-solid fa-arrow-left text-xs"></i></button>
+        <div class="flex-1 min-w-0"><h3 class="font-bold text-sm">Relatório consolidado</h3><p class="text-[10px] opacity-60">Entradas somadas de congregações selecionadas</p></div>
+      </div>
+      <div class="border rounded-2xl p-3 space-y-2.5" style="background:var(--bg-card);border-color:var(--border-color)">
+        <input id="cons-busca" oninput="consFiltrar()" placeholder="Buscar congregação…" class="w-full px-3 py-2 rounded-lg border text-xs" style="background:var(--bg-input);border-color:var(--border-color);color:var(--text-main)">
+        <div class="grid grid-cols-2 gap-2">
+          <div><span class="text-[10px] font-bold uppercase opacity-60 block mb-1">Ano inicial</span>${selHtml('cons-ano-ini', anos.map(a => [a, a]), anoIni)}</div>
+          <div><span class="text-[10px] font-bold uppercase opacity-60 block mb-1">Ano final</span>${selHtml('cons-ano-fim', anos.map(a => [a, a]), anoFim)}</div>
+        </div>
+        <div class="flex items-center justify-between text-[11px] font-bold">
+          <span id="cons-cont" class="opacity-70">0 selecionada(s)</span>
+          <div class="flex gap-2">
+            <button onclick="consMarcar(true)" class="px-2.5 py-1 rounded-lg border cursor-pointer" style="border-color:var(--border-color)">Todas</button>
+            <button onclick="consMarcar(false)" class="px-2.5 py-1 rounded-lg border cursor-pointer" style="border-color:var(--border-color)">Limpar</button>
+          </div>
+        </div>
+        <div id="cons-lista" class="max-h-64 overflow-y-auto space-y-1 border rounded-xl p-2" style="border-color:var(--border-color)">
+          ${ordenarConselhosG(Object.keys(porConselho)).map(cons => `
+            <div class="cons-grupo" data-cons="${esc(cons)}">
+              <button onclick="consToggleConselho(this)" class="w-full text-left text-[11px] font-black uppercase py-1.5 flex items-center gap-2 cursor-pointer" style="color:var(--color-primary)"><i class="fa-solid fa-diocese text-[9px]"></i>${esc(cons)}</button>
+              ${(porConselho[cons] || []).map(n => `
+                <label class="cons-row flex items-center gap-2 py-1 pl-4 text-xs cursor-pointer" data-nome="${esc(n)}" data-chave="${esc(chaveNormalizada(n))}">
+                  <input type="checkbox" class="cons-item accent-amber-500" data-nome="${esc(n)}" onchange="consContar()"><span class="truncate">${esc(n)}</span>
+                </label>`).join('')}
+            </div>`).join('')}
+        </div>
+        <button onclick="consGerar()" class="w-full py-2.5 text-white rounded-xl text-xs font-bold cursor-pointer" style="background:#1a2b4a"><i class="fa-solid fa-chart-pie mr-1.5"></i>Visualizar consolidado</button>
+      </div>
+      <div id="cons-res"></div>
+    </div>`;
+};
+
+window.consContar = function(){
+  const n = document.querySelectorAll('.cons-item:checked').length;
+  const c = el('cons-cont'); if (c) c.textContent = `${n} selecionada(s)`;
+};
+window.consMarcar = function(v){
+  document.querySelectorAll('.cons-item').forEach(c => { c.checked = v; });
+  consContar();
+};
+window.consToggleConselho = function(btn){
+  const grp = btn?.closest('.cons-grupo');
+  if (!grp) return;
+  const itens = [...grp.querySelectorAll('.cons-item')];
+  const marcar = itens.some(c => !c.checked);
+  itens.forEach(c => { c.checked = marcar; });
+  consContar();
+};
+window.consFiltrar = function(){
+  const q = chaveNormalizada(el('cons-busca')?.value || '');
+  document.querySelectorAll('.cons-row').forEach(r => {
+    r.classList.toggle('hidden', !!q && !String(r.dataset.chave || '').includes(q));
+  });
+  document.querySelectorAll('.cons-grupo').forEach(g => {
+    g.classList.toggle('hidden', ![...g.querySelectorAll('.cons-row')].some(r => !r.classList.contains('hidden')));
+  });
+};
+
+window.consGerar = async function(){
+  const sel = [...document.querySelectorAll('.cons-item:checked')].map(c => c.dataset.nome);
+  if (!sel.length) { toast('Selecione ao menos uma congregação.'); return; }
+  const anoIni = num(el('cons-ano-ini')?.value), anoFim = num(el('cons-ano-fim')?.value);
+  if (!anoIni || !anoFim || anoFim < anoIni) { toast('Período inválido.'); return; }
+  const res = el('cons-res');
+  const spin = t => { res.innerHTML = `<div class="flex items-center justify-center gap-2.5 py-10 text-xs" style="color:var(--text-muted)"><div class="spin"></div>${esc(t)}</div>`; };
+  spin('Consolidando entradas…');
+  res.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  let dados = null;
+  const r = await api('obter_consolidado_congregacoes',
+    { congregacoes: sel, ano_ini: anoIni, ano_fim: anoFim }, sessao()?.token);
+  if (r && !r.erro) dados = r.dados;
+  else if (r && String(r.erro || '').includes('não reconhecida')) dados = await _consAgregarCliente(sel, anoIni, anoFim, spin);
+  else if (r && String(r.erro || '').includes('Ação') && String(r.erro || '').includes('reconhecida')) dados = await _consAgregarCliente(sel, anoIni, anoFim, spin);
+  else { res.innerHTML = `<p class="text-center text-xs py-8 text-red-500">${esc(r?.erro || 'Falha ao consolidar.')}</p>`; return; }
+  if (!dados) { res.innerHTML = '<p class="text-center text-xs py-8 text-red-500">Falha ao consolidar.</p>'; return; }
+  G.cons = dados; G.consSel = sel; G.consAnos = [anoIni, anoFim];
+  consRender();
+};
+
+/* Fallback: agrega no aparelho via carregar_movimento_financeiro (ação já
+   publicada). Só conta a aba FECHAMENTO DO MÊS — ela já soma as semanas, e
+   somar as semanais junto duplicaria os valores. */
+async function _consAgregarCliente(sel, anoIni, anoFim, spin){
+  const alvo = {};
+  for (const n of sel) alvo[chaveNormalizada(n)] = n;
+  const periodos = (G.periodos || []).filter(p => +p.ano >= anoIni && +p.ano <= anoFim);
+  const mensal = {}, mensalDiz = {}, mensalOfe = {}, porCong = {}, enc = new Set();
+  const LOTE = 6;
+  for (let i = 0; i < periodos.length; i += LOTE){
+    spin(`Consolidando entradas… ${Math.min(i + LOTE, periodos.length)}/${periodos.length} meses`);
+    const lote = await Promise.all(periodos.slice(i, i + LOTE).map(p =>
+      api('carregar_movimento_financeiro', { ano: p.ano, mes: p.mes }, sessao()?.token).catch(() => null)));
+    for (let j = 0; j < lote.length; j++){
+      const r = lote[j]; if (!r || r.erro) continue;
+      const a = String(periodos[i + j].ano), m = periodos[i + j].mes;
+      for (const l of (r.movimentos || [])){
+        if (!String(l.aba || '').toLowerCase().includes('fechamento')) continue;
+        const oficial = alvo[chaveNormalizada(l.congregacao)];
+        if (!oficial) continue;
+        enc.add(oficial);
+        const diz = num(l.dizimos), ofe = num(l.ofertas), tot = num(l.total_entradas) || (diz + ofe);
+        (mensal[a] = mensal[a] || {})[m] = (mensal[a][m] || 0) + tot;
+        (mensalDiz[a] = mensalDiz[a] || {})[m] = (mensalDiz[a][m] || 0) + diz;
+        (mensalOfe[a] = mensalOfe[a] || {})[m] = (mensalOfe[a][m] || 0) + ofe;
+        (porCong[oficial] = porCong[oficial] || {})[a] = (porCong[oficial][a] || 0) + tot;
+      }
+    }
+  }
+  return { meses_ordem: ORDEM_MESES, mensal, mensal_dizimos: mensalDiz, mensal_ofertas: mensalOfe,
+    por_congregacao: porCong, congregacoes_encontradas: [...enc] };
+}
+
+function _consTitulo(){
+  const sel = G.consSel || [], porCons = G.consPorConselho || {};
+  const conselhos = [...new Set(sel.map(n => G.consMapa?.[n] || 'Outros'))];
+  if (conselhos.length === 1) {
+    const cons = conselhos[0];
+    const todas = porCons[cons] || [];
+    const completas = todas.length && todas.every(n => sel.includes(n));
+    return completas ? `Entradas — ${cons}` : `Entradas — ${cons} (seleção parcial)`;
+  }
+  return `Entradas — Seleção de ${sel.length} congregações`;
+}
+
+function _consLeitura(nome, serie, anos){
+  const vals = anos.map(a => num(serie[a]));
+  const total = vals.reduce((a, b) => a + b, 0);
+  if (!total) return `<b>${esc(nome)}:</b> sem entradas registradas no período.`;
+  const melhor = anos[vals.indexOf(Math.max(...vals))];
+  const ultimos = anos.slice(-2), antigos = anos.slice(0, -2);
+  const mUlt = ultimos.reduce((a, x) => a + num(serie[x]), 0) / Math.max(ultimos.length, 1);
+  const mAnt = antigos.length ? antigos.reduce((a, x) => a + num(serie[x]), 0) / antigos.length : 0;
+  let tend = 'Comportamento estável ao longo do período.';
+  if (mAnt > 0 && mUlt > mAnt * 1.15) tend = `Em alta — média dos últimos anos ${((mUlt / mAnt - 1) * 100).toFixed(0)}% acima dos anos anteriores.`;
+  else if (mAnt > 0 && mUlt < mAnt * 0.85) tend = `Em queda — média dos últimos anos ${((1 - mUlt / mAnt) * 100).toFixed(0)}% abaixo dos anos anteriores.`;
+  return `<b>${esc(nome)}:</b> arrecadou ${moeda(total)} no período. Melhor ano: <b>${melhor}</b> (${moeda(serie[melhor])}). ${tend}`;
+}
+
+function consRender(){
+  const d = G.cons || {}, res = el('cons-res');
+  const anos = Object.keys(d.mensal || {}).sort();
+  if (!anos.length) { res.innerHTML = '<p class="text-center text-xs py-8 opacity-60">Nenhuma entrada encontrada para a seleção no período.</p>'; return; }
+  const mesesOrdem = d.meses_ordem || ORDEM_MESES;
+  // Linha do tempo só com meses que têm movimento (igual ao desktop).
+  const eixo = [];
+  for (const a of anos) for (const m of mesesOrdem) if ((d.mensal[a] || {})[m] !== undefined) eixo.push({ a, m });
+  const serieTot = eixo.map(p => d.mensal[p.a][p.m]);
+  const total = serieTot.reduce((a, b) => a + b, 0), media = total / Math.max(serieTot.length, 1);
+  const iMax = serieTot.indexOf(Math.max(...serieTot)), iMin = serieTot.indexOf(Math.min(...serieTot));
+  const rot = p => `${MES_ABREV[p.m] || p.m}/${String(p.a).slice(2)}`;
+  const totAno = a => mesesOrdem.reduce((s, m) => s + num(d.mensal[a]?.[m]), 0);
+  const melhorAno = [...anos].sort((x, y) => totAno(y) - totAno(x))[0];
+  const congs = Object.keys(d.por_congregacao || {}).sort((a, b) =>
+    anos.reduce((s, x) => s + num(d.por_congregacao[b]?.[x]), 0) - anos.reduce((s, x) => s + num(d.por_congregacao[a]?.[x]), 0));
+  const CORES = ['#1a2b4a', '#c9a227', '#2f6b4f', '#8b5cf6', '#ef4444', '#0ea5e9', '#f59e0b', '#10b981'];
+
+  res.innerHTML = `
+    <div class="border rounded-2xl p-4 space-y-4" style="background:var(--bg-card);border-color:#c9a227">
+      <div><h3 class="font-bold text-sm" style="color:#1a2b4a">${esc(_consTitulo())}</h3>
+        <p class="text-[10px] opacity-60">${esc(eixo.length ? `${rot(eixo[0])} a ${rot(eixo[eixo.length - 1])} · ${congs.length} congregação(ões)` : '')}</p></div>
+      <div class="grid grid-cols-2 gap-2.5">
+        ${card('Total acumulado', moeda(total), 'text-emerald-600')}
+        ${card('Média mensal', moeda(media))}
+        ${card('Melhor mês', moeda(serieTot[iMax]), '', eixo[iMax] ? rot(eixo[iMax]) : '')}
+        ${card('Melhor ano', `${melhorAno}`, '', moeda(totAno(melhorAno)))}
+      </div>
+      <div><h4 class="text-[11px] font-bold uppercase opacity-60 mb-1.5">Evolução mensal</h4><div class="relative h-52"><canvas id="cons-c1"></canvas></div></div>
+      <div><h4 class="text-[11px] font-bold uppercase opacity-60 mb-1.5">Total por ano</h4><div class="relative h-44"><canvas id="cons-c2"></canvas></div></div>
+      <div class="border rounded-xl overflow-x-auto" style="border-color:var(--border-color)">
+        <table class="w-full text-left text-[11px] whitespace-nowrap"><thead style="background:var(--bg-surface)"><tr><th class="p-2">Mês</th>${anos.map(a => `<th class="p-2 text-right">${a}</th>`).join('')}</tr></thead>
+        <tbody class="divide-y" style="border-color:var(--border-color)">
+          ${mesesOrdem.map(m => { const l = mesesOrdem.indexOf(m); const tem = anos.some(a => d.mensal[a]?.[m] !== undefined);
+            return tem ? `<tr><td class="p-2 font-bold">${m}</td>${anos.map(a => `<td class="p-2 text-right tabular-nums">${d.mensal[a]?.[m] !== undefined ? moeda(d.mensal[a][m]) : '—'}</td>`).join('')}</tr>` : ''; }).join('')}
+          <tr class="font-black" style="background:var(--bg-surface)"><td class="p-2">TOTAL</td>${anos.map(a => `<td class="p-2 text-right tabular-nums">${moeda(totAno(a))}</td>`).join('')}</tr>
+          <tr class="font-bold" style="color:#c9a227"><td class="p-2">Média</td>${anos.map(a => { const n = Object.keys(d.mensal[a] || {}).length; return `<td class="p-2 text-right tabular-nums">${n ? moeda(totAno(a) / n) : '—'}</td>`; }).join('')}</tr>
+        </tbody></table>
+      </div>
+      <div><h4 class="text-[11px] font-bold uppercase opacity-60 mb-1.5">Por congregação</h4><div class="relative" style="height:${Math.max(160, congs.length * 26)}px"><canvas id="cons-c3"></canvas></div></div>
+      <div class="border rounded-xl overflow-x-auto" style="border-color:var(--border-color)">
+        <table class="w-full text-left text-[11px] whitespace-nowrap"><thead style="background:var(--bg-surface)"><tr><th class="p-2">Congregação</th>${anos.map(a => `<th class="p-2 text-right">${a}</th>`).join('')}<th class="p-2 text-right">Total</th></tr></thead>
+        <tbody class="divide-y" style="border-color:var(--border-color)">
+          ${congs.map(n => `<tr><td class="p-2 font-bold">${esc(n)}</td>${anos.map(a => `<td class="p-2 text-right tabular-nums">${d.por_congregacao[n]?.[a] !== undefined ? moeda(d.por_congregacao[n][a]) : '—'}</td>`).join('')}<td class="p-2 text-right font-black tabular-nums">${moeda(anos.reduce((s, a) => s + num(d.por_congregacao[n]?.[a]), 0))}</td></tr>`).join('')}
+        </tbody></table>
+      </div>
+      <div class="space-y-1.5"><h4 class="text-[11px] font-bold uppercase opacity-60">Leitura por congregação</h4>
+        ${congs.map(n => `<p class="text-[11px] leading-relaxed opacity-80">${_consLeitura(n, d.por_congregacao[n] || {}, anos)}</p>`).join('')}
+      </div>
+      <button onclick="consImprimir()" class="w-full py-2.5 border rounded-xl text-xs font-bold cursor-pointer" style="border-color:#1a2b4a;color:#1a2b4a"><i class="fa-solid fa-file-pdf mr-1.5"></i>Imprimir / Salvar PDF</button>
+    </div>`;
+
+  if (typeof Chart === 'undefined') return;
+  G.consGraf?.forEach(c => { try { c.destroy(); } catch (e) {} });
+  G.consGraf = [];
+  const grid = { color: 'rgba(128,128,128,.15)' }, tick = { font: { size: 9 } };
+  G.consGraf.push(new Chart(el('cons-c1'), { type: 'line',
+    data: { labels: eixo.map(rot), datasets: [
+      { label: 'Entradas', data: serieTot, borderColor: '#1a2b4a', backgroundColor: 'rgba(26,43,74,.12)', fill: true, tension: .3, pointRadius: 2 },
+      { label: 'Média', data: eixo.map(() => media), borderColor: '#c9a227', borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5 } ] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: true, labels: { boxWidth: 10, font: { size: 9 } } } },
+      scales: { x: { ticks: { ...tick, maxRotation: 60, autoSkip: true, maxTicksLimit: 12 }, grid }, y: { ticks: tick, grid } } } }));
+  G.consGraf.push(new Chart(el('cons-c2'), { type: 'bar',
+    data: { labels: anos, datasets: [{ label: 'Total', data: anos.map(totAno), backgroundColor: '#1a2b4a', borderRadius: 4 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: tick, grid }, y: { ticks: tick, grid } } } }));
+  G.consGraf.push(new Chart(el('cons-c3'), { type: 'bar',
+    data: { labels: congs, datasets: anos.map((a, i) => ({ label: a, data: congs.map(n => num(d.por_congregacao[n]?.[a])), backgroundColor: CORES[i % CORES.length], borderRadius: 3 })) },
+    options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: true, labels: { boxWidth: 10, font: { size: 9 } } } },
+      scales: { x: { ticks: tick, grid }, y: { ticks: { ...tick, autoSkip: false }, grid } } } }));
+}
+
+window.consImprimir = function(){
+  const d = G.cons || {};
+  const anos = Object.keys(d.mensal || {}).sort();
+  if (!anos.length) { toast('Gere a visualização antes de imprimir.'); return; }
+  const mesesOrdem = d.meses_ordem || ORDEM_MESES;
+  const totAno = a => mesesOrdem.reduce((s, m) => s + num(d.mensal[a]?.[m]), 0);
+  const congs = Object.keys(d.por_congregacao || {}).sort((a, b) =>
+    anos.reduce((s, x) => s + num(d.por_congregacao[b]?.[x]), 0) - anos.reduce((s, x) => s + num(d.por_congregacao[a]?.[x]), 0));
+  const eixo = [];
+  for (const a of anos) for (const m of mesesOrdem) if ((d.mensal[a] || {})[m] !== undefined) eixo.push({ a, m });
+  const total = eixo.reduce((s, p) => s + d.mensal[p.a][p.m], 0), media = total / Math.max(eixo.length, 1);
+  const imgs = (G.consGraf || []).map(c => { try { return c.toBase64Image(); } catch (e) { return ''; } });
+  const hoje = new Date().toLocaleDateString('pt-BR');
+  const win = window.open('', '_blank');
+  if (!win) { toast('Permita pop-ups para imprimir o relatório.'); return; }
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(_consTitulo())}</title><style>
+    body{font-family:Georgia,serif;color:#333;font-size:12px;margin:24px}
+    h1{font-size:20px;color:#1a2b4a;margin:0} h2{font-size:13px;color:#1a2b4a;border-bottom:1px solid #c9a227;padding-bottom:4px;margin:18px 0 8px}
+    .sub{color:#666;font-size:11px;margin-top:4px} .kpis{display:flex;gap:8px;margin:14px 0}
+    .kpi{flex:1;border:1px solid #ddd;border-top:3px solid #c9a227;padding:8px}
+    .kpi b{font-size:14px;color:#1a2b4a;display:block;margin-top:2px} .kpi span{font-size:9px;color:#777;text-transform:uppercase}
+    table{border-collapse:collapse;width:100%;font-size:10px;margin:6px 0}
+    th{background:#1a2b4a;color:#fff;padding:4px 5px;text-align:left} td{border:1px solid #ddd;padding:3px 5px}
+    td.r,th.r{text-align:right} tr.tot td{background:#f3ead0;font-weight:bold}
+    img{width:100%;margin:6px 0} .leitura p{margin:4px 0;font-size:11px}
+    .rod{margin-top:18px;padding-top:8px;border-top:1px solid #ccc;font-size:9px;color:#888}
+  </style></head><body>
+    <h1>${esc(_consTitulo())}</h1>
+    <p class="sub">${esc((G.consSel || []).join(' · '))} — Gerado em ${hoje} pelo SGE AD Brasil</p>
+    <div class="kpis">
+      <div class="kpi"><span>Total acumulado</span><b>${moeda(total)}</b></div>
+      <div class="kpi"><span>Média mensal</span><b>${moeda(media)}</b></div>
+      <div class="kpi"><span>Meses c/ movimento</span><b>${eixo.length}</b></div>
+      <div class="kpi"><span>Congregações</span><b>${congs.length}</b></div>
+    </div>
+    <h2>Entradas por mês</h2>
+    <table><tr><th>Mês</th>${anos.map(a => `<th class="r">${a}</th>`).join('')}</tr>
+      ${mesesOrdem.filter(m => anos.some(a => d.mensal[a]?.[m] !== undefined)).map(m =>
+        `<tr><td>${m}</td>${anos.map(a => `<td class="r">${d.mensal[a]?.[m] !== undefined ? moeda(d.mensal[a][m]) : '—'}</td>`).join('')}</tr>`).join('')}
+      <tr class="tot"><td>TOTAL</td>${anos.map(a => `<td class="r">${moeda(totAno(a))}</td>`).join('')}</tr>
+      <tr class="tot"><td>MÉDIA</td>${anos.map(a => { const n = Object.keys(d.mensal[a] || {}).length; return `<td class="r">${n ? moeda(totAno(a) / n) : '—'}</td>`; }).join('')}</tr>
+    </table>
+    ${imgs[0] ? `<h2>Evolução mensal</h2><img src="${imgs[0]}">` : ''}
+    ${imgs[1] ? `<h2>Total por ano</h2><img src="${imgs[1]}">` : ''}
+    <h2>Por congregação</h2>
+    <table><tr><th>Congregação</th>${anos.map(a => `<th class="r">${a}</th>`).join('')}<th class="r">Total</th></tr>
+      ${congs.map(n => `<tr><td>${esc(n)}</td>${anos.map(a => `<td class="r">${d.por_congregacao[n]?.[a] !== undefined ? moeda(d.por_congregacao[n][a]) : '—'}</td>`).join('')}<td class="r"><b>${moeda(anos.reduce((s, a) => s + num(d.por_congregacao[n]?.[a]), 0))}</b></td></tr>`).join('')}
+    </table>
+    ${imgs[2] ? `<img src="${imgs[2]}">` : ''}
+    <h2>Leitura por congregação</h2>
+    <div class="leitura">${congs.map(n => `<p>${_consLeitura(n, d.por_congregacao[n] || {}, anos)}</p>`).join('')}</div>
+    <div class="rod">SGE AD Brasil — Gestão Unificada · Relatório consolidado de entradas (dízimos + ofertas) · ${hoje}</div>
+    <script>window.onload=function(){setTimeout(function(){window.print()},400)}<\/script>
+  </body></html>`);
+  win.document.close();
 };
 
 /* API de depuração/testes */
