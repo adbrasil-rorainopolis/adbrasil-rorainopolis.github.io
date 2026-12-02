@@ -1656,8 +1656,9 @@ window.gestaoCopiarSituacao = async function(){
   const a = res.atual || {}, comp = res.comparativos || {}, ant = comp.mes_anterior || {};
   const anual = comp.media_anual || {}, yoy = comp.mesmo_mes_ano_anterior || {};
   const equiv = comp.mes_anterior_equiv || {}, proj = res.projecao || {}, ciclo = res.ciclo || {};
-  /* Mensagem pública: apenas arrecadação — sem despesas, resultado, caixa
-     ou alertas de austeridade (dados internos do tesoureiro). */
+  /* Mensagem pública: arrecadação + resultado/caixa — sem linha de despesas
+     nem alerta de austeridade. */
+  const sinal = v => num(v) < 0 ? `(${moeda(Math.abs(num(v)))}) ❗ NEGATIVO` : moeda(v);
   const L = [];
   const per = `${res.periodo?.mes || ''}/${res.periodo?.ano || ''}`.toUpperCase();
   L.push(`📊 *SITUAÇÃO FINANCEIRA — ${per}*`);
@@ -1667,6 +1668,10 @@ window.gestaoCopiarSituacao = async function(){
   L.push('💰 *RESUMO DO MÊS*');
   L.push(`🟢 Entradas: *${moeda(a.entradas)}*`);
   L.push(`   ▸ Dízimos ${moeda(a.dizimos)} · Ofertas ${moeda(a.ofertas)}`);
+  const r = num(a.saldo_liquido);
+  const cx = num(a.saldo_campo);
+  L.push(`${r >= 0 ? '📈' : '📉'} Resultado: *${sinal(r)}* ${r >= 0 ? '(superávit)' : '⚠️ (déficit)'}`);
+  L.push(`🏦 Caixa acumulado: *${sinal(cx)}*`);
   const sems = a.semanas || [];
   if (sems.length){
     const ultSemComDados = sems.reduce((m, s, i) => s.tem_dados ? i : m, -1);
