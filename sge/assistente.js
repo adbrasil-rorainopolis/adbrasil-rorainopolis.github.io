@@ -463,6 +463,9 @@ async function interpretar(texto) {
       /\b(que|quais)\s+(mais|menos)\s+(dizim\w*|contribu\w*|ofert\w*)\b/.test(t) ||
       /\b(irm\w+|irmaos?|dizimistas?|membros?|obreiros?)\s+(que\s+)?(mais|menos)\s+(dizim\w*|contribu\w*|ofert\w*|fieis|assiduos?)\b/.test(t) ||
       /\brol\s+de\s+dizimistas?\b/.test(t) ||
+      /\btodos?\s+(os|as)\s+(dizimistas?|contribuintes?)\b/.test(t) ||
+      /\b(list\w+|mostr\w+|exib\w+)\s+(de\s+|do\s+|da\s+|dos\s+|das\s+|o\s+|os\s+|a\s+|as\s+|todos\s+(os|as)\s+)?dizimistas?\b/.test(t) ||
+      /\b(quem|quais)\s+(sao|e)\s+(os\s+)?dizimistas?\b/.test(t) ||
       /\bquem (parou|deixou|esta sem|nao esta|ta sem)\b/.test(t) ||
       /\b(dizimistas?\s+)?(mais\s+fieis|mais\s+assiduos?|fidelidade\s+dos\s+dizimistas)\b/.test(t) ||
       /\b(novos?\s+dizimistas|dizimistas\s+novos)\b/.test(t) ||
@@ -474,6 +477,7 @@ async function interpretar(texto) {
     else if (/\b(novos?)\b/.test(t)) intencao.diz_sub = 'novos';
     else if (/\bmenos\b/.test(t)) intencao.diz_sub = 'menos';
     else intencao.diz_sub = 'fieis';
+    intencao.listar_todos = /\b(todos|todas|rol|lista|listar|liste|mostra|mostre|quais)\b/.test(t);
     intencao.metrica = 'dizimos';
   } else if (/\branking\b/.test(t) || /\bquais congregac/.test(t) ||
       /\bcongregac\w*\s+(que\s+)?(mais|menos)\b/.test(t) ||
@@ -1036,31 +1040,34 @@ async function _execDizimistasAnalise(intencao) {
       if (ym >= ini && ym <= fim && _passaSemana(per, r)) s.totalPer += _num(r.valor);
     }
   }
+  const lim = intencao.listar_todos ? 40 : 15;
   let itens, colunas, linhas, titulo;
   if (sub === 'ausentes') {
     /* contribuía antes mas está há 2+ meses sem lançar (recorte: último mês com dados) */
     const limite = maxYm - 1;
     itens = Object.values(stats).filter(s => s.ultimo > 0 && s.ultimo <= limite - 1)
-      .sort((a, b) => a.ultimo - b.ultimo).slice(0, 15);
+      .sort((a, b) => a.ultimo - b.ultimo).slice(0, lim);
     titulo = `Dizimistas que pararam de contribuir — ${escopo}`;
     colunas = ['Nome', 'Congregação', 'Último lanç.', 'Total no ano'];
     linhas = itens.map(s => [s.m.nome, s.m.congregacao || '—', descYm(s.ultimo), _moeda(s.total)]);
   } else if (sub === 'novos') {
     itens = Object.values(stats).filter(s => s.primeiro >= ini && s.primeiro <= fim)
-      .sort((a, b) => b.primeiro - a.primeiro).slice(0, 15);
+      .sort((a, b) => b.primeiro - a.primeiro).slice(0, lim);
     titulo = `Novos dizimistas em ${_descPer(per)} — ${escopo}`;
     colunas = ['Nome', 'Congregação', 'Desde', 'Meses', 'Total'];
     linhas = itens.map(s => [s.m.nome, s.m.congregacao || '—', descYm(s.primeiro), s.meses.size, _moeda(s.total)]);
   } else if (sub === 'menos') {
     itens = Object.values(stats).filter(s => s.mesesPer > 0)
-      .sort((a, b) => (a.mesesPer - b.mesesPer) || (a.totalPer - b.totalPer)).slice(0, 15);
+      .sort((a, b) => (a.mesesPer - b.mesesPer) || (a.totalPer - b.totalPer)).slice(0, lim);
     titulo = `Dizimistas que menos contribuíram em ${_descPer(per)} — ${escopo}`;
     colunas = ['#', 'Nome', 'Congregação', `Meses (de ${mesesPer})`, 'Total'];
     linhas = itens.map((s, i) => [i + 1, s.m.nome, s.m.congregacao || '—', s.mesesPer, _moeda(s.totalPer)]);
   } else {
     itens = Object.values(stats).filter(s => s.mesesPer > 0)
-      .sort((a, b) => (b.mesesPer - a.mesesPer) || (b.totalPer - a.totalPer)).slice(0, 15);
-    titulo = `Dizimistas mais fiéis em ${_descPer(per)} — ${escopo}`;
+      .sort((a, b) => (b.mesesPer - a.mesesPer) || (b.totalPer - a.totalPer)).slice(0, lim);
+    titulo = intencao.listar_todos
+      ? `Dizimistas ${intencao.congregacao || intencao.conselho ? 'de ' + escopo : 'do campo'} em ${_descPer(per)}`
+      : `Dizimistas mais fiéis em ${_descPer(per)} — ${escopo}`;
     colunas = ['#', 'Nome', 'Congregação', `Meses (de ${mesesPer})`, 'Total'];
     linhas = itens.map((s, i) => [i + 1, s.m.nome, s.m.congregacao || '—', s.mesesPer, _moeda(s.totalPer)]);
   }
@@ -1069,7 +1076,7 @@ async function _execDizimistasAnalise(intencao) {
       texto: sub === 'ausentes' ? `Nenhum dizimista parou de contribuir — todos lançaram no último mês com dados.` : `Sem dados de dizimistas ${intencao.congregacao || intencao.conselho ? 'em ' + escopo : ''} em ${per.descricao}.`,
       fala: 'Sem dados para essa análise.', tabela: null, grafico: null };
   }
-  const texto = `**${titulo}:**\n` + itens.slice(0, 10).map((s, i) =>
+  const texto = `**${titulo}:**\n` + itens.slice(0, intencao.listar_todos ? 30 : 10).map((s, i) =>
     sub === 'ausentes' ? `• **${s.m.nome}** — último: ${descYm(s.ultimo)}`
     : sub === 'novos' ? `• **${s.m.nome}** — desde ${descYm(s.primeiro)} (${_moeda(s.total)})`
     : `${i + 1}º **${s.m.nome}** — ${s.mesesPer}/${mesesPer} meses · ${_moeda(s.totalPer)}`).join('\n');
