@@ -617,7 +617,8 @@ async function interpretar(texto) {
       /\b(novos?\s+dizimistas|dizimistas\s+novos)\b/.test(t) ||
       /\b(parou|pararam|deixou|deixaram)\s*(de\s+)?(dizim\w*|contribu\w*|ofert\w*)\b/.test(t) ||
       /\bdizimistas?\s+(ausentes|inativos?|sumiram|irregulares|inconstantes)\b/.test(t) ||
-      /\b(top\s+\d+|maiores\s+dizimistas|dizimistas\s+irregulares|de vez em quando)\b/.test(t))) {
+      /\b(maiores\s+dizimistas|dizimistas\s+irregulares|de vez em quando)\b/.test(t) ||
+      (/\btop\s+\d+\b/.test(t) && !/\bcontas?\b/.test(t)))) {
     /* análise de PESSOAS — tem que vir antes do ranking de congregações */
     intencao.tipo = 'dizimistas_analise';
     if (/\b(parou|pararam|deixou|deixaram|ausentes|inativos?|sumiu|sumiram|esta sem|nao esta|ta sem)\b/.test(t)) intencao.diz_sub = 'ausentes';
@@ -706,6 +707,45 @@ async function interpretar(texto) {
     if (conta && (intencao.metrica === null ||
         /\b(conta|contas|gasto|gastos|gastei|gastou|despesa|despesas|pagamento|pago|pagamos|pagou|custo|custos|valor|quanto|gastamos|saida com)\b/.test(t))) {
       intencao.conta = conta; intencao.metrica = 'conta_livre';
+    }
+  }
+
+  /* ---------- bloco 4: financeiro mais fundo ----------
+     Refina consultas comuns em análises: maior item, top contas, % de conta,
+     saldo por congregação, contas zeradas, crescimento, ticket médio,
+     proporção dízimo×oferta e detalhe de entradas. */
+  if (['total_periodo', 'extrato', 'comparativo'].includes(intencao.tipo)) {
+    const mMaior = t.match(/\b(maior|menor|mais alta|mais baixa|mais car[ao])\s+(despesa|entrada|conta|saida|gasto|lancamento|receita|oferta|dizimo)\b/) ||
+                   t.match(/\b(despesa|entrada|conta|saida|gasto|lancamento)\s+(maior|menor|mais alta|mais car[ao])\b/);
+    if (mMaior) {
+      intencao.tipo = 'maior_item';
+      const alvo2 = mMaior[2] || '';
+      intencao.maior_lado = /entrada|oferta|receita|dizimo/.test(alvo2) ? 'entradas' : (/lancamento/.test(alvo2) ? 'ambos' : 'saidas');
+      intencao.maior_menor = /menor|baix/.test(mMaior[1]);
+    } else if (/\b(top\s*\d+|maiores|principais|ranking\s+(de|das)|lista\s+de)\s+contas?\b/.test(t) ||
+        /\bcontas?\s+(que\s+)?(mais\s+)?(gastam|custam|pesam|comem)\b|\bcontas?\s+(maiores|principais)\b/.test(t)) {
+      intencao.tipo = 'ranking_contas';
+      intencao.rc_lado = /entrada|receita|oferta|dizimo|arrecad/.test(t) ? 'entradas' : 'saidas';
+      const mN = t.match(/\b(?:top|primeiras?|maiores)\s+(\d{1,2})\b/); intencao.rc_n = mN ? +mN[1] : 5;
+    } else if (intencao.conta && /\b(representa|representou|equivale|pesa|percentual|porcentagem|quanto|quanto e)\b[\w\s]{0,30}\b(do total|das despesas|das saidas|das entradas|no total|da arrecadacao)\b/.test(t)) {
+      intencao.tipo = 'pct_conta';
+    } else if (/\bsaldo\b.{0,30}\b(por congrega\w+|de cada congrega\w+|acumulado|por igreja)\b/.test(t) ||
+               /\bcongrega\w+\s+(com\s+)?(maior|mais)\s+saldo\b|\b(quem|qual)\s+(tem|ta com|esta com)\s+(o\s+)?maior\s+saldo\b/.test(t)) {
+      intencao.tipo = 'ranking_saldo';
+    } else if (/\bcontas?\s+(zeradas?|sem (lancamento|gasto|despesa|uso|movimento)|vazias?|em branco)\b/.test(t) ||
+               /\b(quais?\s+contas?|o\s+que)\s+(nao\s+)?(teve|tivemos|houve|ficou)\s+(gasto|despesa|lancamento|zerada)\b/.test(t)) {
+      intencao.tipo = 'contas_zeradas';
+    } else if (/\b(conta|despesa|gasto)\s+(que\s+)?(mais\s+)?(cresceu|aumentou|subiu|disparou)\b/.test(t) ||
+               /\b(qual|que)\s+(conta|despesa|gasto)\s+(mais\s+)?(cresceu|aumentou|subiu)\b/.test(t)) {
+      intencao.tipo = 'conta_crescimento';
+    } else if (/\b(dizimo|oferta|contribuicao)\s+medi[ao]\s+(por\s+)?(pessoa|irmao|irma|membro|dizimista|semana)\b|\bmedi[ao]\s+(por|de|da|do)\s+(pessoa|irmao|semana)\b|\bticket\s+medio\b|\boferta\s+media\s+por\s+semana\b/.test(t)) {
+      intencao.tipo = 'ticket_medio';
+      intencao.tk_sub = /semana/.test(t) ? 'semana' : 'pessoa';
+    } else if (/\bdizim\w*\s+(vs\.?|versus|contra|x)\s+ofert\w*\b|\bofert\w*\s+(vs\.?|versus|contra)\s+dizim\w*\b|\bproporcao\s+(de|entre|dos)\s+(dizimo|oferta)\b|\bquanto\s+(veio|foi|entrou)\s+de\s+dizim\w*\s+(e|x|vs)\s+ofert\w*\b|\bdizim\w*\s+e\s+ofert\w*\s+(juntos|separados|comparado)\b/.test(t)) {
+      intencao.tipo = 'proporcao';
+    } else if (/\b(detalh\w*|quebr\w*|composicao|divisao|de\s+onde\s+(veio|vem|vieram))\s+(d[aeo]s?\s+)?(entradas?|receitas?|arrecada\w+)\b/.test(t) ||
+               /\bentradas?\s+(detalhadas|por tipo|por categoria|especificadas|discriminadas)\b/.test(t)) {
+      intencao.tipo = 'detalhe_entradas';
     }
   }
 
@@ -1490,6 +1530,223 @@ async function _execComparaMembros(intencao) {
     grafico: { tipo: 'barra', titulo: 'Comparação de dízimos', labels: [a.mem.nome.split(' ')[0], b.mem.nome.split(' ')[0]], datasets: [{ label: 'Total', dados: [a.total, b.total] }] } };
 }
 
+/* ---------- bloco 4: financeiro mais fundo ---------- */
+const _linhasFiltradas = async (per, intencao) => (await _linhasMovimento(per)).filter(l =>
+  _congBate(l.congregacao, intencao.congregacao) && _consBate(l.conselho, intencao.conselho));
+const _escopoTxt = intencao => intencao.congregacao ? ` em ${intencao.congregacao}` : (intencao.conselho ? ` no ${intencao.conselho}` : ' em todo o campo');
+
+/* achata os detalhes {chave: valor} das linhas filtradas num ranking [chave, total] */
+function _itensDetalhe(linhas, lado) {
+  const acc = {};
+  for (const l of linhas) {
+    const fontes = lado === 'entradas' ? [l.det_e] : lado === 'repasses' ? [l.det_s] : [l.det_s, l.det_d];
+    for (const d of fontes) for (const [k, v] of Object.entries(d || {})) {
+      const n = _num(v); if (Math.abs(n) > 0.004) acc[k] = (acc[k] || 0) + n;
+    }
+  }
+  return Object.entries(acc).sort((a, b) => b[1] - a[1]);
+}
+
+/* 31. maior/menor lançamento, despesa ou entrada do período */
+async function _execMaiorItem(intencao) {
+  const per = intencao.periodo;
+  const linhas = await _linhasFiltradas(per, intencao);
+  const lado = intencao.maior_lado || 'ambos';
+  const itens = [];
+  for (const l of linhas) {
+    const fontes = lado === 'entradas' ? [l.det_e] : lado === 'saidas' ? [l.det_s, l.det_d] : [l.det_e, l.det_s, l.det_d];
+    for (const d of fontes) for (const [k, v] of Object.entries(d || {})) {
+      const n = _num(v); if (Math.abs(n) > 0.004) itens.push({ chave: k, valor: n, cong: l.congregacao || '—', mes: MESES[l.mes_idx - 1], ano: l.ano });
+    }
+  }
+  const rot = lado === 'entradas' ? 'entrada' : (lado === 'saidas' ? 'despesa' : 'lançamento');
+  if (!itens.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem itens de ${rot} detalhados em ${_descPer(per)}${_escopoTxt(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  itens.sort((a, b) => intencao.maior_menor ? a.valor - b.valor : b.valor - a.valor);
+  const top = itens.slice(0, 5), primeiro = top[0];
+  const qual = intencao.maior_menor ? 'Menor' : 'Maior';
+  const texto = `**${qual} ${rot} em ${_descPer(per)}${_escopoTxt(intencao)}:** ${primeiro.chave} — **${_moeda(primeiro.valor)}** (${primeiro.cong}, ${primeiro.mes}/${primeiro.ano}).` +
+    (top.length > 1 ? `\nDepois: ` + top.slice(1).map(i => `${i.chave} ${_moeda(i.valor)}`).join(' · ') : '');
+  return { sucesso: true, tipo: 'maior_item', texto,
+    fala: `${qual}: ${primeiro.chave}, ${_moeda(primeiro.valor)}.`,
+    tabela: { colunas: [rot === 'entrada' ? 'Entrada' : 'Item', 'Congregação', 'Mês', 'Valor'],
+      linhas: top.map(i => [i.chave, i.cong, `${i.mes}/${i.ano}`, _moeda(i.valor)]) }, grafico: null };
+}
+
+/* 32. top N contas de despesa (ou entrada) */
+async function _execRankingContas(intencao) {
+  const per = intencao.periodo;
+  const linhas = await _linhasFiltradas(per, intencao);
+  const lado = intencao.rc_lado || 'saidas';
+  const n = intencao.rc_n || 5;
+  const itens = _itensDetalhe(linhas, lado).slice(0, n);
+  const rot = lado === 'entradas' ? 'entradas' : 'despesas';
+  if (!itens.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem contas de ${rot} detalhadas em ${_descPer(per)}${_escopoTxt(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const texto = `**Top ${itens.length} contas de ${rot} em ${_descPer(per)}${_escopoTxt(intencao)}:** ` +
+    itens.map(([k, v], i) => `${i + 1}º ${k} ${_moeda(v)}`).join(' · ');
+  return { sucesso: true, tipo: 'ranking_contas', texto,
+    fala: `A maior conta é ${itens[0][0]}, ${_moeda(itens[0][1])}.`,
+    tabela: { colunas: ['#', 'Conta', 'Total'], linhas: itens.map(([k, v], i) => [i + 1, k, _moeda(v)]) },
+    grafico: { tipo: 'barra', titulo: `Top contas de ${rot}`, labels: itens.map(([k]) => k.length > 22 ? k.slice(0, 22) + '…' : k), datasets: [{ label: 'Total', dados: itens.map(([, v]) => v) }] } };
+}
+
+/* 33. quanto a conta X representa do total */
+async function _execPctConta(intencao) {
+  const per = intencao.periodo, conta = intencao.conta;
+  const linhas = await _linhasFiltradas(per, intencao);
+  const lado = conta?.fonte === 'entradas' ? 'entradas' : 'saidas';
+  const itens = _itensDetalhe(linhas, lado);
+  const total = itens.reduce((s, [, v]) => s + v, 0);
+  const rot = lado === 'entradas' ? 'entradas' : 'despesas';
+  if (!total || !conta) return { sucesso: true, tipo: 'sem_dados', texto: `Sem ${rot} detalhadas em ${_descPer(per)}${_escopoTxt(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const meu = (itens.find(([k]) => _norm(k) === _norm(conta.chave)) || [conta.chave, 0])[1];
+  const pct = meu / total * 100;
+  const texto = `**${conta.rotulo}** somou **${_moeda(meu)}** em ${_descPer(per)}${_escopoTxt(intencao)} — **${pct.toFixed(1)}%** do total de ${rot} detalhadas (${_moeda(total)}).` +
+    (meu === 0 ? ` _Não encontrei lançamentos dessa conta no período._` : '');
+  return { sucesso: true, tipo: 'pct_conta', texto,
+    fala: `${conta.rotulo} representa ${pct.toFixed(1)}% do total.`,
+    tabela: { colunas: ['Conta', 'Valor', '% do total'], linhas: [[conta.rotulo, _moeda(meu), pct.toFixed(1) + '%'], [`Total de ${rot}`, _moeda(total), '100%']] }, grafico: null };
+}
+
+/* 34. saldo acumulado por congregação */
+async function _execRankingSaldo(intencao) {
+  const per = intencao.periodo;
+  const linhas = await _linhasFiltradas(per, intencao);
+  /* último saldo_campo de cada congregação no período (saldo é acumulado, não soma) */
+  const ultimo = {};
+  for (const l of linhas) {
+    const g = (l.congregacao || '').trim() || '—', ym = l.ano * 12 + l.mes_idx;
+    if (!ultimo[g] || ym >= ultimo[g].ym) ultimo[g] = { v: l.saldo_campo, ym, mes: MESES[l.mes_idx - 1], ano: l.ano };
+  }
+  const rank = Object.entries(ultimo).sort((a, b) => b[1].v - a[1].v);
+  if (!rank.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem saldos em ${_descPer(per)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const ref = rank[0][1];
+  const texto = `**Saldo acumulado por congregação** (referência ${ref.mes}/${ref.ano}): ` +
+    rank.map(([g, s]) => `${g} ${_moeda(s.v)}`).join(' · ');
+  return { sucesso: true, tipo: 'ranking_saldo', texto,
+    fala: `${rank[0][0]} lidera com ${_moeda(rank[0][1].v)}.`,
+    tabela: { colunas: ['Congregação', 'Saldo', 'Ref.'], linhas: rank.map(([g, s]) => [g, _moeda(s.v), `${s.mes}/${s.ano}`]) },
+    grafico: { tipo: 'barra', titulo: 'Saldo por congregação', labels: rank.map(([g]) => g), datasets: [{ label: 'Saldo', dados: rank.map(([, s]) => s.v) }] } };
+}
+
+/* 35. contas zeradas no período */
+async function _execContasZeradas(intencao) {
+  const per = intencao.periodo;
+  const linhas = await _linhasFiltradas(per, intencao);
+  const usadas = new Set();
+  for (const l of linhas) for (const d of [l.det_e, l.det_s, l.det_d])
+    for (const [k, v] of Object.entries(d || {})) if (Math.abs(_num(v)) > 0.004) usadas.add(_norm(k));
+  const conhecidas = [...new Set([...Object.values(ALIAS_CONTAS), ...Object.values(CATALOG_CONTAS).map(c => c.chave)])];
+  const zeradas = conhecidas.filter(c => !usadas.has(_norm(c)));
+  if (!conhecidas.length) return { sucesso: true, tipo: 'sem_dados', texto: `Ainda não conheço o catálogo de contas — nenhum detalhe carregado.`, fala: 'Sem catálogo.', tabela: null, grafico: null };
+  if (!zeradas.length) return { sucesso: true, tipo: 'contas_zeradas',
+    texto: `Em ${_descPer(per)}${_escopoTxt(intencao)}, **todas as ${conhecidas.length} contas conhecidas tiveram lançamento** — nenhuma zerada.`,
+    fala: 'Nenhuma conta zerada.', tabela: null, grafico: null };
+  const texto = `**${zeradas.length} contas sem lançamento em ${_descPer(per)}${_escopoTxt(intencao)}:**\n` +
+    zeradas.slice(0, 25).map(c => `• ${c}`).join('\n') + (zeradas.length > 25 ? `\n_…e mais ${zeradas.length - 25}._` : '');
+  return { sucesso: true, tipo: 'contas_zeradas', texto,
+    fala: `${zeradas.length} contas zeradas.`,
+    tabela: { colunas: ['Conta zerada'], linhas: zeradas.slice(0, 30).map(c => [c]) }, grafico: null };
+}
+
+/* 36. conta que mais cresceu no período */
+async function _execContaCrescimento(intencao) {
+  const per = intencao.periodo;
+  const linhas = await _linhasFiltradas(per, intencao);
+  const porConta = {};
+  for (const l of linhas) for (const d of [l.det_s, l.det_d]) for (const [k, v] of Object.entries(d || {})) {
+    const n = _num(v); if (Math.abs(n) < 0.005) continue;
+    const ym = l.ano * 12 + l.mes_idx;
+    (porConta[k] ||= {})[ym] = (porConta[k][ym] || 0) + n;
+  }
+  let melhor = null;
+  for (const [k, m] of Object.entries(porConta)) {
+    const yms = Object.keys(m).map(Number).sort((a, b) => a - b);
+    if (yms.length < 2) continue;
+    const ini = m[yms[0]], fim = m[yms[yms.length - 1]], dif = fim - ini;
+    if (!melhor || dif > melhor.dif) melhor = { k, dif, ini, fim, meses: yms.length };
+  }
+  if (!melhor) return { sucesso: true, tipo: 'sem_dados', texto: `Nenhuma conta com 2+ meses pra comparar em ${_descPer(per)}${_escopoTxt(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const texto = melhor.dif > 0
+    ? `A conta que mais cresceu em ${_descPer(per)}${_escopoTxt(intencao)} foi **${melhor.k}**: de ${_moeda(melhor.ini)} para ${_moeda(melhor.fim)} (**+${_moeda(melhor.dif)}**).`
+    : `Nenhuma conta cresceu em ${_descPer(per)} — todas caíram ou ficaram estáveis. A que menos caiu: **${melhor.k}** (${_moeda(melhor.dif)}).`;
+  return { sucesso: true, tipo: 'conta_crescimento', texto, fala: `${melhor.k}: ${_moeda(melhor.dif)}.`, tabela: null, grafico: null };
+}
+
+/* 37+38. dízimo médio por pessoa / oferta média por semana */
+async function _execTicketMedio(intencao) {
+  const per = intencao.periodo, sub = intencao.tk_sub || 'pessoa';
+  const escopo = _escopoTxt(intencao);
+  if (sub === 'semana') {
+    /* ofertas do fechamento ÷ semanas com aba própria no movimento */
+    const linhas = await _linhasFiltradas(per, intencao);
+    let tot = 0;
+    for (const l of linhas) tot += l.ofertas;
+    const sems = new Set();
+    for (const [a, m] of _listaMeses(per)) {
+      for (const r of await _movMes(a, m)) {
+        if (/FECHAMENTO/i.test(String(r.aba || ''))) continue;
+        if (_congBate(r.congregacao, intencao.congregacao) && _consBate(r.conselho, intencao.conselho)) sems.add(`${a}-${m}-${r.aba}`);
+      }
+    }
+    if (!tot) return { sucesso: true, tipo: 'sem_dados', texto: `Sem ofertas em ${_descPer(per)}${escopo}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+    const nSem = Math.max(1, sems.size);
+    const media = tot / nSem;
+    return { sucesso: true, tipo: 'ticket_medio',
+      texto: `A oferta média por semana em ${_descPer(per)}${escopo} foi de **${_moeda(media)}** — ${_moeda(tot)} distribuídos em ${nSem} semana${nSem === 1 ? '' : 's'} com movimento.`,
+      fala: `Média semanal: ${_moeda(media)}.`, tabela: null, grafico: null };
+  }
+  /* dízimo médio por dizimista — lançamentos semanais por pessoa */
+  const ini = per.ano_ini * 12 + per.mes_ini, fim = per.ano_fim * 12 + per.mes_fim;
+  const _mi = m => MESES.findIndex(x => _norm(x) === _norm(m));
+  let total = 0; const pessoas = new Set(); let nLanc = 0;
+  const anos = new Set(); for (const [a] of _listaMeses(per)) anos.add(a);
+  for (const a of anos) for (const r of await _lancamentosAno(a)) {
+    const mi = _mi(r.mes); if (!mi) continue;
+    const ym = (+r.ano || a) * 12 + mi;
+    if (ym < ini || ym > fim || !_passaSemana(per, r)) continue;
+    if (!_congBate(r.congregacao, intencao.congregacao) || !_consBate(r.conselho, intencao.conselho)) continue;
+    total += _num(r.valor); pessoas.add(String(r.id ?? r.nome ?? '?')); nLanc++;
+  }
+  if (!nLanc) return { sucesso: true, tipo: 'sem_dados', texto: `Sem lançamentos em ${_descPer(per)}${escopo}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const media = total / pessoas.size;
+  const texto = `O valor médio por irmão em ${_descPer(per)}${escopo} foi de **${_moeda(media)}** — ${_moeda(total)} somados de ${pessoas.size} dizimistas (${nLanc} lançamentos).`;
+  return { sucesso: true, tipo: 'ticket_medio', texto, fala: `Média por pessoa: ${_moeda(media)}.`, tabela: null, grafico: null };
+}
+
+/* 39. proporção dízimo × oferta */
+async function _execProporcao(intencao) {
+  const per = intencao.periodo;
+  const linhas = await _linhasFiltradas(per, intencao);
+  let d = 0, o = 0;
+  for (const l of linhas) { d += l.dizimos; o += l.ofertas; }
+  const tot = d + o;
+  if (!tot) return { sucesso: true, tipo: 'sem_dados', texto: `Sem entradas em ${_descPer(per)}${_escopoTxt(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const pd = d / tot * 100, po = o / tot * 100;
+  const quem = d > o ? 'o dízimo pesa mais' : (o > d ? 'a oferta pesa mais' : 'empatados');
+  const texto = `Em ${_descPer(per)}${_escopoTxt(intencao)}: **dízimos ${_moeda(d)} (${pd.toFixed(1)}%)** × **ofertas ${_moeda(o)} (${po.toFixed(1)}%)** — ${quem}. Total de entradas: ${_moeda(tot)}.`;
+  return { sucesso: true, tipo: 'proporcao', texto,
+    fala: `Dízimo ${pd.toFixed(0)}%, oferta ${po.toFixed(0)}%.`,
+    tabela: { colunas: ['Tipo', 'Valor', '%'], linhas: [['Dízimos', _moeda(d), pd.toFixed(1) + '%'], ['Ofertas', _moeda(o), po.toFixed(1) + '%'], ['Total', _moeda(tot), '100%']] },
+    grafico: { tipo: 'barra', titulo: 'Dízimo × Oferta', labels: ['Dízimos', 'Ofertas'], datasets: [{ label: 'Total', dados: [d, o] }] } };
+}
+
+/* 40. detalhes de entradas — de onde veio o dinheiro */
+async function _execDetalheEntradas(intencao) {
+  const per = intencao.periodo;
+  const linhas = await _linhasFiltradas(per, intencao);
+  const itens = _itensDetalhe(linhas, 'entradas');
+  if (!itens.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem detalhes de entradas em ${_descPer(per)}${_escopoTxt(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const total = itens.reduce((s, [, v]) => s + v, 0);
+  const top = itens.slice(0, 15);
+  const texto = `**De onde vieram as entradas em ${_descPer(per)}${_escopoTxt(intencao)}** (total ${_moeda(total)}): ` +
+    top.map(([k, v]) => `${k} ${_moeda(v)} (${(v / total * 100).toFixed(1)}%)`).join(' · ') +
+    (itens.length > 15 ? ` _…e mais ${itens.length - 15} itens menores._` : '');
+  return { sucesso: true, tipo: 'detalhe_entradas', texto,
+    fala: `Maior fonte: ${itens[0][0]}, ${_moeda(itens[0][1])}.`,
+    tabela: { colunas: ['Tipo de entrada', 'Valor', '%'], linhas: top.map(([k, v]) => [k, _moeda(v), (v / total * 100).toFixed(1) + '%']) },
+    grafico: { tipo: 'barra', titulo: 'Entradas por tipo', labels: top.slice(0, 8).map(([k]) => k.length > 22 ? k.slice(0, 22) + '…' : k), datasets: [{ label: 'Entradas', dados: top.slice(0, 8).map(([, v]) => v) }] } };
+}
+
 const _plain = s => String(s || '').replace(/\*\*/g, '').replace(/_/g, '');
 
 async function _siaGerarPdf(resp, intencao) {
@@ -1640,6 +1897,10 @@ function _mesclarContexto(intencao, ctx) {
   if (tf === 'cadastro_membros') slots.push('cad_sub');
   if (tf === 'compara_membros') slots.push('membro_busca', 'membro_busca2');
   if (tf === 'dizimos_membro' || tf === 'contato_membro') slots.push('membro_busca');
+  if (tf === 'maior_item') slots.push('maior_lado', 'maior_menor');
+  if (tf === 'ranking_contas') slots.push('rc_lado', 'rc_n');
+  if (tf === 'pct_conta' || tf === 'total_periodo') slots.push('conta');
+  if (tf === 'ticket_medio') slots.push('tk_sub');
   for (const s of slots) if (!intencao[s] && ctx[s]) intencao[s] = ctx[s];
   if ((!intencao.periodo || intencao.periodo.implicito) && ctx.periodo) intencao.periodo = ctx.periodo;
   intencao.herdado = true;
@@ -1662,7 +1923,9 @@ async function perguntar(texto) {
   const ehCont = RE_CONTINUACAO.test(t) || t.split(' ').length <= 3;
   const achouAlgo = !!(intencao.metrica || intencao.congregacao || intencao.conselho || intencao.conta ||
     intencao.membro_busca || (intencao.periodo && !intencao.periodo.implicito) ||
-    ['ranking', 'extrato', 'membros', 'comparativo', 'dizimistas_analise', 'despesas_fixas', 'cadastro_membros'].includes(intencao.tipo));
+    ['ranking', 'extrato', 'membros', 'comparativo', 'dizimistas_analise', 'despesas_fixas', 'cadastro_membros',
+     'maior_item', 'ranking_contas', 'pct_conta', 'ranking_saldo', 'contas_zeradas',
+     'conta_crescimento', 'ticket_medio', 'proporcao', 'detalhe_entradas'].includes(intencao.tipo));
   if (SIA_CTX.ultimo && achouAlgo && ehCont && !['saudacao', 'vazio'].includes(intencao.tipo)) {
     intencao = _mesclarContexto(intencao, SIA_CTX.ultimo);
   }
@@ -1693,6 +1956,15 @@ async function perguntar(texto) {
     else if (intencao.tipo === 'cadastro_membros') resposta = await _execCadastroMembros(intencao);
     else if (intencao.tipo === 'contato_membro') resposta = await _execContatoMembro(intencao);
     else if (intencao.tipo === 'compara_membros') resposta = await _execComparaMembros(intencao);
+    else if (intencao.tipo === 'maior_item') resposta = await _execMaiorItem(intencao);
+    else if (intencao.tipo === 'ranking_contas') resposta = await _execRankingContas(intencao);
+    else if (intencao.tipo === 'pct_conta') resposta = await _execPctConta(intencao);
+    else if (intencao.tipo === 'ranking_saldo') resposta = await _execRankingSaldo(intencao);
+    else if (intencao.tipo === 'contas_zeradas') resposta = await _execContasZeradas(intencao);
+    else if (intencao.tipo === 'conta_crescimento') resposta = await _execContaCrescimento(intencao);
+    else if (intencao.tipo === 'ticket_medio') resposta = await _execTicketMedio(intencao);
+    else if (intencao.tipo === 'proporcao') resposta = await _execProporcao(intencao);
+    else if (intencao.tipo === 'detalhe_entradas') resposta = await _execDetalheEntradas(intencao);
     else resposta = await _execTotalPeriodo(intencao);
   } catch (e) {
     resposta = { sucesso: false, tipo: 'erro', texto: 'Deu erro ao consultar os dados — tenta de novo.', fala: 'Erro na consulta.', tabela: null, grafico: null };
@@ -1720,7 +1992,9 @@ async function perguntar(texto) {
       conselho: intencao.conselho, membro_busca: intencao.membro_busca, conta: intencao.conta,
       periodo: intencao.periodo, comp_sub: intencao.comp_sub, diz_sub: intencao.diz_sub,
       cad_sub: intencao.cad_sub, diz_top: intencao.diz_top, listar_todos: intencao.listar_todos,
-      membro_busca2: intencao.membro_busca2, destino_pessoa: intencao.destino_pessoa };
+      membro_busca2: intencao.membro_busca2, destino_pessoa: intencao.destino_pessoa,
+      maior_lado: intencao.maior_lado, maior_menor: intencao.maior_menor,
+      rc_lado: intencao.rc_lado, rc_n: intencao.rc_n, tk_sub: intencao.tk_sub };
   }
 
   const naoRec = intencao.congregacao_nao_reconhecida;
