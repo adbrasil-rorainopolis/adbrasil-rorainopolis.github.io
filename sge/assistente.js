@@ -55,7 +55,105 @@ const _anosPorExtenso = t => t
   .replace(/\bdois mil e vinte e ([a-z]+)\b/g, (m, u) => String(2020 + (UNID_ANO[u] || 0)))
   .replace(/\bdois mil e vinte\b/g, '2020');
 
+/* ---------- tempo humano: semana / quinzena / dia ---------- */
+const _ORDINAIS = { primeiro: 1, primeira: 1, segundo: 2, segunda: 2, terceiro: 3, terceira: 3, quarto: 4, quarta: 4, quinto: 5, quinta: 5, sexto: 6, sexta: 6 };
+const _ordNum = w => _ORDINAIS[w] || (+w || 0);
+const _semNum = s => { const m = String(s ?? '').match(/(\d+)/); return m ? +m[1] : null; };
+const _passaSemana = (per, r) => !per.semanas || per.semanas.has(_semNum(r.semana));
+const _descPer = per => per.descricao + (per.semana_desc ? ' · ' + per.semana_desc : '') + (per.grao_dia ? ' · ' + per.grao_dia : '');
+const _semAtual = hoje => Math.min(5, Math.ceil(hoje.getDate() / 7));
+
+/* padrões novos — rodam ANTES dos clássicos pra ter prioridade */
+function _periodosHumanos(t, anoRef, hoje) {
+  const aHoje = hoje.getFullYear(), mHoje = hoje.getMonth() + 1;
+  let m = t.match(new RegExp('\\bentre\\s+' + MESES_RE + '\\s+e\\s+' + MESES_RE + '\\s*(?:de\\s*)?(20\\d\\d)?'));
+  if (m) {
+    const mi = _mesEstrito(m[1]), mf = _mesEstrito(m[2]);
+    if (mi && mf) { const a = m[3] ? +m[3] : anoRef;
+      return { ano_ini: a, mes_ini: mi, ano_fim: a, mes_fim: mf, descricao: `${MESES[mi - 1]}/${a} a ${MESES[mf - 1]}/${a}` }; }
+  }
+  /* 'desde março', 'de janeiro até hoje', 'jan ate agora' → MES..mês atual */
+  m = t.match(new RegExp('\\b(?:desde|a partir de|de)\\s+' + MESES_RE + '\\b.{0,25}\\b(ate hoje|ate agora|ate aqui|pra ca|hoje)?'));
+  if (m && _mesEstrito(m[1]) && (m[2] || /\bdesde\b|\ba partir de\b/.test(t))) {
+    const mi = _mesEstrito(m[1]);
+    return { ano_ini: aHoje, mes_ini: mi, ano_fim: aHoje, mes_fim: mHoje, descricao: `${MESES[mi - 1]} a ${MESES[mHoje - 1]} de ${aHoje}` };
+  }
+  /* ordinal + bimestre/semestre/quadrimestre */
+  m = t.match(/(\d|primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|sext[oa])\s*(?:a|o|º|ª|°)?\s*(bimestre|semestre|quadrimestre)\s*(?:de\s*)?(20\d\d)?/);
+  if (m) {
+    const n = _ordNum(m[1]), tam = { bimestre: 2, semestre: 6, quadrimestre: 4 }[m[2]];
+    const a = m[3] ? +m[3] : anoRef;
+    const mi = (n - 1) * tam + 1;
+    if (n >= 1 && mi + tam - 1 <= 12) return { ano_ini: a, mes_ini: mi, ano_fim: a, mes_fim: mi + tam - 1, descricao: `${n}º ${m[2]} de ${a}` };
+  }
+  if (/\b(esse|este|nesse|neste)\s+(semestre|bimestre|trimestre|quadrimestre)\b|\b(semestre|bimestre|trimestre|quadrimestre)\s+atual\b/.test(t)) {
+    const mUni = t.match(/\b(semestre|bimestre|trimestre|quadrimestre)\b/)[1];
+    const tam = { semestre: 6, bimestre: 2, trimestre: 3, quadrimestre: 4 }[mUni];
+    const n = Math.ceil(mHoje / tam), mi = (n - 1) * tam + 1;
+    return { ano_ini: aHoje, mes_ini: mi, ano_fim: aHoje, mes_fim: Math.min(12, mi + tam - 1), descricao: `${n}º ${mUni} de ${aHoje}` };
+  }
+  /* 'último trimestre/semestre/bimestre' (sem ordinal) → últimos N meses fechados */
+  m = t.match(/\bultim[oa]\s+(trimestre|semestre|bimestre|quadrimestre)\b/);
+  if (m) {
+    const n = { trimestre: 3, semestre: 6, bimestre: 2, quadrimestre: 4 }[m[1]];
+    const fim = aHoje * 12 + mHoje, ini = fim - n + 1;
+    return { ano_ini: Math.floor((ini - 1) / 12), mes_ini: ((ini - 1) % 12) + 1, ano_fim: Math.floor((fim - 1) / 12), mes_fim: ((fim - 1) % 12) + 1, descricao: `último ${m[1]}` };
+  }
+  if (/\b(inicio|comeco)\s+d[oe]\s+ano\b/.test(t)) return { ano_ini: anoRef, mes_ini: 1, ano_fim: anoRef, mes_fim: 3, descricao: `início de ${anoRef}` };
+  if (/\b(fim|final)\s+d[oe]\s+ano\b|\bfim\s+de\s+ano\b/.test(t)) return { ano_ini: anoRef, mes_ini: 10, ano_fim: anoRef, mes_fim: 12, descricao: `fim de ${anoRef}` };
+  /* YTD: 'até hoje', 'ano inteiro', 'o ano todo', 'acumulado do ano' */
+  if (/\b(ate hoje|ate agora|ate aqui|ano inteiro|o ano todo|esse ano todo|ano todo|acumulado d[oe] ano|desde o comeco|desde janeiro)\b/.test(t)) {
+    return { ano_ini: aHoje, mes_ini: 1, ano_fim: aHoje, mes_fim: mHoje, descricao: `acumulado de ${aHoje} (jan a ${MESES[mHoje - 1].slice(0, 3)})` };
+  }
+  m = t.match(/\bultimos?\s+(\d+)\s+dias\b/);
+  if (m) {
+    return { ano_ini: aHoje, mes_ini: mHoje, ano_fim: aHoje, mes_fim: mHoje, descricao: `${MESES[mHoje - 1]}/${aHoje}`, grao_dia: `últimos ${m[1]} dias` };
+  }
+  if (/\b(hoje|ontem|anteontem|antes de ontem)\b/.test(t)) {
+    const dia = /anteontem|antes de ontem/.test(t) ? 'anteontem' : (/ontem/.test(t) ? 'ontem' : 'hoje');
+    return { ano_ini: aHoje, mes_ini: mHoje, ano_fim: aHoje, mes_fim: mHoje, descricao: `${MESES[mHoje - 1]}/${aHoje}`, grao_dia: dia };
+  }
+  /* semana passada / retrasada / atual / culto de domingo */
+  const semAtual = _semAtual(hoje);
+  if (/\b(semana retrasada)\b/.test(t)) {
+    if (semAtual > 2) return { ano_ini: aHoje, mes_ini: mHoje, ano_fim: aHoje, mes_fim: mHoje, descricao: `${MESES[mHoje - 1]}/${aHoje}`, semanas: new Set([semAtual - 2]), semana_desc: `Semana ${semAtual - 2}` };
+    const v = aHoje * 12 + mHoje - 1, a = Math.floor((v - 1) / 12), mz = ((v - 1) % 12) + 1;
+    return { ano_ini: a, mes_ini: mz, ano_fim: a, mes_fim: mz, descricao: `${MESES[mz - 1]}/${a}`, semanas: new Set([3, 4, 5]), semana_desc: 'semana retrasada' };
+  }
+  if (/\b(semana passada|semana anterior|ultima semana|domingo passado|culto de domingo|ultimo culto|ultimo domingo)\b/.test(t)) {
+    if (semAtual > 1) return { ano_ini: aHoje, mes_ini: mHoje, ano_fim: aHoje, mes_fim: mHoje, descricao: `${MESES[mHoje - 1]}/${aHoje}`, semanas: new Set([semAtual - 1]), semana_desc: `Semana ${semAtual - 1}` };
+    const v = aHoje * 12 + mHoje - 1, a = Math.floor((v - 1) / 12), mz = ((v - 1) % 12) + 1;
+    return { ano_ini: a, mes_ini: mz, ano_fim: a, mes_fim: mz, descricao: `${MESES[mz - 1]}/${a}`, semanas: new Set([4, 5]), semana_desc: 'última semana' };
+  }
+  if (/\b(essa|esta|nessa|nesta)\s+semana\b|\bsemana\s+(atual|corrente)\b/.test(t)) {
+    return { ano_ini: aHoje, mes_ini: mHoje, ano_fim: aHoje, mes_fim: mHoje, descricao: `${MESES[mHoje - 1]}/${aHoje}`, semanas: new Set([semAtual]), semana_desc: `Semana ${semAtual}` };
+  }
+  return null;
+}
+
+/* semana/quinzena pedida junto de um período clássico: '2ª semana de outubro' */
+function _aplicarSemana(t, per, hoje) {
+  if (!per || per.semanas) return;
+  let m = t.match(/(\d|primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa])\s*(?:a|o|ª|º|°)?\s*semana/);
+  if (m) {
+    const n = _ordNum(m[1]);
+    if (n >= 1 && n <= 5) { per.semanas = new Set([n]); per.semana_desc = `Semana ${n}`; }
+    return;
+  }
+  if (/\b(primeir[oa]|1\s*(?:ª|a)?)\s*quinzena\b|\bquinzena\s*1\b/.test(t)) { per.semanas = new Set([1, 2]); per.semana_desc = '1ª quinzena'; return; }
+  if (/\b(segund[oa]|2\s*(?:ª|a)?)\s*quinzena\b|\bquinzena\s*2\b|\bfim\s+do\s+mes\b|\bfinal\s+do\s+mes\b/.test(t)) { per.semanas = new Set([3, 4, 5]); per.semana_desc = '2ª quinzena'; }
+}
+
 function _extrairPeriodo(t, anos) {
+  const hoje = new Date();
+  const anoRef = anos.length ? Math.max(...anos) : hoje.getFullYear();
+  t = _anosPorExtenso(t);
+  const per = _periodosHumanos(t, anoRef, hoje) || _extrairPeriodoBase(t, anos);
+  if (per) _aplicarSemana(t, per, hoje);
+  return per;
+}
+
+function _extrairPeriodoBase(t, anos) {
   const hoje = new Date();
   const anoRef = anos.length ? Math.max(...anos) : hoje.getFullYear();
   t = _anosPorExtenso(t);
@@ -630,6 +728,7 @@ async function _execTotalPeriodo(intencao) {
   if (intencao.media && mesesOrd.length) {
     texto += ` Média por mês com lançamento: **${_moeda(total / mesesOrd.length)}** (${mesesOrd.length} meses).`;
   }
+  if (per.semanas || per.grao_dia) texto += ` _O fechamento financeiro é mensal — exibindo o mês inteiro._`;
   if (faltantes.length) texto += ` _Sem lançamentos em: ${faltantes.map(([a, m]) => `${MESES[m - 1].slice(0, 3)}/${a}`).join(', ')}._`;
   texto += ` _(${linhas.length} lançamentos somados.)_`;
 
@@ -684,7 +783,8 @@ async function _execExtrato(intencao) {
   const rodape = [['TOTAL DE ENTRADAS', '', _moeda(totE)], ['TOTAL DE SAÍDAS', '', _moeda(totS)]];
   if (saldo !== null) rodape.push(['SALDO (último fechamento)', '', _moeda(saldo)]);
   const tabela = { colunas: ['Conta', 'Tipo', 'Valor'], linhas: [...linhasEnt, ...linhasSai, ...rodape] };
-  const texto = `Extrato${intencao.congregacao ? ' da congregação ' + intencao.congregacao : (intencao.conselho ? ' do ' + intencao.conselho : ' de todo o campo')} em ${per.descricao}: **${linhas.length}** fechamentos, **${_moeda(totE)}** em entradas e **${_moeda(totS)}** em saídas.`;
+  const texto = `Extrato${intencao.congregacao ? ' da congregação ' + intencao.congregacao : (intencao.conselho ? ' do ' + intencao.conselho : ' de todo o campo')} em ${per.descricao}: **${linhas.length}** fechamentos, **${_moeda(totE)}** em entradas e **${_moeda(totS)}** em saídas.`
+    + (per.semanas || per.grao_dia ? ' _O fechamento financeiro é mensal — exibindo o mês inteiro._' : '');
   const meses = chavesMes;
   const grafico = meses.length > 1 ? { tipo: 'linha', titulo: `Saldo — ${per.descricao}`, labels: meses.map(k => { const [a, m] = k.split('-'); return `${MESES[+m - 1].slice(0, 3)}/${String(a).slice(2)}`; }), datasets: [{ label: 'Saldo do campo', dados: meses.map(k => Math.round(ordemMes[k] * 100) / 100) }] } : null;
   return { sucesso: true, tipo: 'extrato', texto, fala: `Extrato de ${alvo}: ${_moeda(totE)} de entradas, ${_moeda(totS)} de saídas.`, tabela, grafico };
@@ -757,12 +857,12 @@ async function _execDizimosMembro(intencao) {
       const mi = MESES.findIndex(m => _norm(m) === _norm(r.mes)) + 1;
       if (!mi) continue;
       const ym = (+r.ano || a) * 12 + mi;
-      if (ym >= per.ano_ini * 12 + per.mes_ini && ym <= per.ano_fim * 12 + per.mes_fim) lancs.push(r);
+      if (ym >= per.ano_ini * 12 + per.mes_ini && ym <= per.ano_fim * 12 + per.mes_fim && _passaSemana(per, r)) lancs.push(r);
     }
   }
   if (!lancs.length) {
     return { sucesso: true, tipo: 'sem_dados',
-      texto: `**${mem.nome}** (${mem.congregacao || '—'}) não tem lançamentos em ${per.descricao}.`,
+      texto: `**${mem.nome}** (${mem.congregacao || '—'}) não tem lançamentos em ${_descPer(per)}.`,
       fala: 'Sem lançamentos no período.', tabela: null, grafico: null };
   }
   const _mi = m => MESES.findIndex(x => _norm(x) === _norm(m));
@@ -775,7 +875,7 @@ async function _execDizimosMembro(intencao) {
   const destinos = [...new Set(lancs.map(r => r.destino_congregacao || r.destino_conselho).filter(Boolean))];
   const tabela = { colunas: ['Mês', 'Semana', 'Valor', 'Status', 'Destino'],
     linhas: lancs.map(r => [`${r.mes}/${r.ano}`, r.semana, _moeda(r.valor), r.status || '—', r.destino_congregacao || r.destino_conselho || mem.congregacao || '—']) };
-  const texto = `**${mem.nome}** (${mem.congregacao || '—'}) tem **${lancs.length}** lançamentos em ${per.descricao}, totalizando **${_moeda(total)}**.`
+  const texto = `**${mem.nome}** (${mem.congregacao || '—'}) tem **${lancs.length}** lançamentos em ${_descPer(per)}, totalizando **${_moeda(total)}**.`
     + ` Fidelidade: contribuiu em **${mesesContrib.size} de ${mesesPeriodo.length} meses** (${fidel}%).`
     + (destinos.length ? ` Destino: ${destinos.join(', ')}.` : '');
   const grafico = { tipo: 'barra', titulo: `Lançamentos — ${mem.nome}`, labels: lancs.map(r => `${String(r.mes).slice(0, 3)}·${r.semana}`), datasets: [{ label: 'Valor', dados: lancs.map(r => _num(r.valor)) }] };
@@ -912,7 +1012,8 @@ async function _execDizimistasAnalise(intencao) {
       const ym = (+r.ano || a) * 12 + mi;
       if (ym > maxYm) maxYm = ym;
       const st = stats[id] ||= { m, meses: new Set(), total: 0, ultimo: -1, primeiro: Infinity };
-      st.meses.add(ym); st.total += _num(r.valor);
+      st.meses.add(ym);
+      if (_passaSemana(per, r)) st.total += _num(r.valor);
       if (ym > st.ultimo) st.ultimo = ym;
       if (ym < st.primeiro) st.primeiro = ym;
     }
@@ -932,7 +1033,7 @@ async function _execDizimistasAnalise(intencao) {
       const s = stats[id]; if (!s) continue;
       const mi = MESES.findIndex(x => _norm(x) === _norm(r.mes)) + 1; if (!mi) continue;
       const ym = (+r.ano || a) * 12 + mi;
-      if (ym >= ini && ym <= fim) s.totalPer += _num(r.valor);
+      if (ym >= ini && ym <= fim && _passaSemana(per, r)) s.totalPer += _num(r.valor);
     }
   }
   let itens, colunas, linhas, titulo;
@@ -947,19 +1048,19 @@ async function _execDizimistasAnalise(intencao) {
   } else if (sub === 'novos') {
     itens = Object.values(stats).filter(s => s.primeiro >= ini && s.primeiro <= fim)
       .sort((a, b) => b.primeiro - a.primeiro).slice(0, 15);
-    titulo = `Novos dizimistas em ${per.descricao} — ${escopo}`;
+    titulo = `Novos dizimistas em ${_descPer(per)} — ${escopo}`;
     colunas = ['Nome', 'Congregação', 'Desde', 'Meses', 'Total'];
     linhas = itens.map(s => [s.m.nome, s.m.congregacao || '—', descYm(s.primeiro), s.meses.size, _moeda(s.total)]);
   } else if (sub === 'menos') {
     itens = Object.values(stats).filter(s => s.mesesPer > 0)
       .sort((a, b) => (a.mesesPer - b.mesesPer) || (a.totalPer - b.totalPer)).slice(0, 15);
-    titulo = `Dizimistas que menos contribuíram em ${per.descricao} — ${escopo}`;
+    titulo = `Dizimistas que menos contribuíram em ${_descPer(per)} — ${escopo}`;
     colunas = ['#', 'Nome', 'Congregação', `Meses (de ${mesesPer})`, 'Total'];
     linhas = itens.map((s, i) => [i + 1, s.m.nome, s.m.congregacao || '—', s.mesesPer, _moeda(s.totalPer)]);
   } else {
     itens = Object.values(stats).filter(s => s.mesesPer > 0)
       .sort((a, b) => (b.mesesPer - a.mesesPer) || (b.totalPer - a.totalPer)).slice(0, 15);
-    titulo = `Dizimistas mais fiéis em ${per.descricao} — ${escopo}`;
+    titulo = `Dizimistas mais fiéis em ${_descPer(per)} — ${escopo}`;
     colunas = ['#', 'Nome', 'Congregação', `Meses (de ${mesesPer})`, 'Total'];
     linhas = itens.map((s, i) => [i + 1, s.m.nome, s.m.congregacao || '—', s.mesesPer, _moeda(s.totalPer)]);
   }
