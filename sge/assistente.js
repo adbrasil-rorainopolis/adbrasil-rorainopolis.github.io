@@ -681,8 +681,8 @@ function _execSaudacao(intencao) {
   const sub = intencao.subtipo;
   const texto = sub === 'agradecimento' ? 'Por nada! Se precisar de mais algum número, é só perguntar.'
     : sub === 'despedida' ? 'Até mais! Quando quiser consultar algo, é só me chamar.'
-    : `Olá! Sou o **${SIA_NOME}**, assistente do SGE. Posso consultar ofertas, dízimos, despesas, saldos, contas, extratos e membros. Experimente uma das sugestões:`;
-  return { sucesso: true, tipo: 'saudacao', texto, fala: texto.replace(/\*+/g, ''), sugestoes: sub === 'cumprimento' ? SUGESTOES_PADRAO.slice(0, 4) : null, tabela: null, grafico: null };
+    : `Olá! Sou o **${SIA_NOME}**, assistente do SGE. Posso consultar ofertas, dízimos, despesas, saldos, contas, extratos e membros. É só perguntar.`;
+  return { sucesso: true, tipo: 'saudacao', texto, fala: texto.replace(/\*+/g, ''), sugestoes: null, tabela: null, grafico: null };
 }
 
 const _escopoCurto = i => i.congregacao ? `da ${i.congregacao}` : (i.conselho ? `do ${i.conselho}` : 'de todo o campo');
@@ -725,7 +725,7 @@ function _sugestoesContextuais(intencao) {
   } else if (tipo === 'dizimos_membro') {
     sugs.push('e em outro mês?', intencao.congregacao ? `extrato ${esc} em 2026` : 'extrato da Sede em 2026');
   }
-  return sugs.slice(0, 4);
+  return sugs.slice(0, 3);
 }
 
 function _execIndefinido(intencao, tentativa) {
@@ -736,17 +736,17 @@ function _execIndefinido(intencao, tentativa) {
   }
   if (tentativa === 2) {
     return { sucesso: false, tipo: 'indefinido',
-      texto: 'Ainda não consegui entender. Eu respondo sobre **ofertas, dízimos, despesas, saldos, contas analíticas, extratos e membros** — veja os exemplos:',
-      fala: 'Ainda não entendi. Tente um dos exemplos.', sugestoes: SUGESTOES_PADRAO.slice(0, 4), tabela: null, grafico: null };
+      texto: 'Ainda não consegui entender. Eu respondo sobre **ofertas, dízimos, despesas, saldos, contas analíticas, extratos e membros**.',
+      fala: 'Ainda não entendi.', sugestoes: null, tabela: null, grafico: null };
   }
   const chutes = _chutesIndefinido(intencao);
-  const padrao = chutes === SUGESTOES_PADRAO.slice(0, 4) || chutes.every(s => SUGESTOES_PADRAO.includes(s));
+  const padrao = chutes.every(s => SUGESTOES_PADRAO.includes(s));
   return { sucesso: false, tipo: 'indefinido',
     texto: padrao
-      ? 'Não entendi essa. Eu respondo sobre **ofertas, dízimos, despesas, saldos e membros** — tente algo como os exemplos abaixo.'
+      ? 'Não entendi essa. Eu respondo sobre **ofertas, dízimos, despesas, saldos e membros**.'
       : 'Não entendi direito — mas acho que você quis algo assim. É uma dessas? Toque na opção ou reformule a pergunta:',
-    fala: padrao ? 'Não entendi a pergunta. Tente um dos exemplos na tela.' : 'Acho que você quis uma dessas opções na tela. Confere?',
-    sugestoes: chutes, tabela: null, grafico: null };
+    fala: padrao ? 'Não entendi a pergunta.' : 'Acho que você quis uma dessas opções na tela. Confere?',
+    sugestoes: padrao ? null : chutes, tabela: null, grafico: null };
 }
 
 /* ---------- contexto ---------- */
@@ -965,11 +965,10 @@ function siaAbrir() {
   if (!_uiPronta) {
     _uiPronta = true;
     _addMsg({ sucesso: true, tipo: 'saudacao',
-      texto: `Olá! Sou o **${SIA_NOME}**. Pergunte sobre ofertas, dízimos, contas, extratos ou membros — posso seguir a conversa ("e em outubro?", "e os dízimos?").`,
-      sugestoes: SUGESTOES_PADRAO });
+      texto: `Olá! Sou o **${SIA_NOME}**. Pergunte sobre ofertas, dízimos, contas, extratos ou membros — posso seguir a conversa ("e em outubro?", "e os dízimos?").` });
   }
 }
-function siaFechar() { document.getElementById('sia-panel')?.remove(); }
+function siaFechar() { _pararGravacao(false); document.getElementById('sia-panel')?.remove(); }
 function siaLimparContexto() { SIA_CTX.ultimo = null; SIA_CTX.falhas = 0; if (typeof toast === 'function') toast('Contexto do ' + SIA_NOME + ' limpo.'); }
 
 const _md = s => String(s || '')
@@ -1043,23 +1042,56 @@ function _falar(txt) {
   } catch (e) {}
 }
 
-let _rec = null;
+let _rec = null, _gravando = false, _finalTxt = '';
 function _initMic() {
   const btn = document.getElementById('sia-mic'); if (!btn) return;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { btn.style.opacity = '.35'; btn.title = 'Voz não disponível neste aparelho'; return; }
   btn.onclick = () => {
+    if (_gravando) { _pararGravacao(true); return; } // clique 2: para e envia
     try {
-      if (_rec) { _rec.stop(); _rec = null; return; }
       _rec = new SR();
-      _rec.lang = 'pt-BR'; _rec.interimResults = false; _rec.maxAlternatives = 1;
+      _rec.lang = 'pt-BR';
+      _rec.continuous = true;   // push-to-talk: não corta no silêncio
+      _rec.interimResults = true;
+      _finalTxt = ''; _gravando = true;
       btn.style.color = '#ef4444';
-      _rec.onresult = ev => { const inp = document.getElementById('sia-inp'); if (inp) { inp.value = ev.results[0][0].transcript; siaEnviar(); } };
-      _rec.onend = () => { btn.style.color = 'var(--text-muted)'; _rec = null; };
-      _rec.onerror = () => { btn.style.color = 'var(--text-muted)'; _rec = null; };
+      const inp = document.getElementById('sia-inp');
+      if (inp) inp.value = '';
+      _rec.onresult = ev => {
+        let interim = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          if (ev.results[i].isFinal) _finalTxt += ev.results[i][0].transcript + ' ';
+          else interim += ev.results[i][0].transcript;
+        }
+        if (inp) inp.value = (_finalTxt + interim).trim();
+      };
+      _rec.onend = () => {
+        if (_gravando) { try { _rec.start(); } catch (e) {} return; } // caiu sozinho → recomeça
+        btn.style.color = 'var(--text-muted)';
+      };
+      _rec.onerror = ev => {
+        if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(ev.error)) {
+          _gravando = false; btn.style.color = 'var(--text-muted)';
+          if (typeof toast === 'function') toast('Microfone sem permissão — digite a pergunta.');
+        }
+      };
       _rec.start();
-    } catch (e) { if (typeof toast === 'function') toast('Reconhecimento de voz indisponível — digite a pergunta.'); }
+      if (typeof toast === 'function') toast('Ouvindo… toque de novo para enviar.');
+    } catch (e) {
+      _gravando = false; btn.style.color = 'var(--text-muted)';
+      if (typeof toast === 'function') toast('Reconhecimento de voz indisponível — digite a pergunta.');
+    }
   };
+}
+function _pararGravacao(enviar) {
+  _gravando = false;
+  try { _rec && _rec.stop(); } catch (e) {}
+  const btn = document.getElementById('sia-mic'); if (btn) btn.style.color = 'var(--text-muted)';
+  if (enviar) {
+    const inp = document.getElementById('sia-inp');
+    if (inp && inp.value.trim()) siaEnviar();
+  }
 }
 
 let _enviando = false;
