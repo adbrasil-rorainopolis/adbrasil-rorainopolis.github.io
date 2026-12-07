@@ -206,32 +206,51 @@ const _localizarConselho = t => {
 };
 
 const ALIAS_CONTAS = {
-  'conta de agua': 'Água e Esgoto', agua: 'Água e Esgoto', esgoto: 'Água e Esgoto',
-  'conta de luz': 'Energia', luz: 'Energia', energia: 'Energia',
-  telefone: 'Telefone e Internet', internet: 'Telefone e Internet',
-  aluguel: 'Locação de Imóveis', locacao: 'Locação de Imóveis',
-  frete: 'Frete ou Aluguel de Veiculo',
-  'material de limpeza': 'Material de Limpeza', limpeza: 'Material de Limpeza',
-  som: 'Material de Som', expediente: 'Material de Expediente',
-  'bens duraveis': 'Materiais de Bens Duráveis ou Utensílios',
-  'prebenda pastores': 'Prebenda pastores auxiliares', prebenda: 'Prebenda',
-  combustivel: 'Combustivel e Lubrificantes', gasolina: 'Combustivel e Lubrificantes',
-  'manutencao de veiculo': 'Manutenção de Veículo',
-  passagens: 'Passagens', passagem: 'Passagens', hospedagem: 'Hospedagem',
-  'inss': 'INSS, Taxas e Impostos Diversos', imposto: 'INSS, Taxas e Impostos Diversos', taxa: 'INSS, Taxas e Impostos Diversos',
-  medicacao: 'Medicação', remedio: 'Medicação',
-  vestuario: 'Vestuário ou Ornamentação', ornamentacao: 'Vestuário ou Ornamentação',
-  alimentacao: 'Alimentação para Eventos', lanche: 'Lanche EBD ou Santa Ceia',
-  ceia: 'Lanche EBD ou Santa Ceia', 'santa ceia': 'Lanche EBD ou Santa Ceia',
-  divulgacao: 'Divulgação de Eventos, Propaganda e Rádio', propaganda: 'Divulgação de Eventos, Propaganda e Rádio',
-  construcao: 'Construção, Reforma ou Ampliação', reforma: 'Construção, Reforma ou Ampliação',
-  imovel: 'Aquisição de Imoveis', imoveis: 'Aquisição de Imoveis',
-  'atendimento social': 'Atendimento Social',
-  'auxilio presidencial': 'Auxílio Presidencial 5%',
-  'auxilio lideres': 'Auxílio lideres de Congregação',
-  'fundo convencional': 'Fundo Convencional', presentes: 'Presentes',
-  'repasse de missoes': 'Repasse da Oferta de Missões',
-  'sos baixo rio branco': 'S.O.S Baixo Rio Branco 1%',
+  /* água/luz/telefone */
+  'conta de agua': 'Água e Esgoto', agua: 'Água e Esgoto', esgoto: 'Água e Esgoto', saneamento: 'Água e Esgoto', encanamento: 'Água e Esgoto',
+  'conta de luz': 'Energia', luz: 'Energia', energia: 'Energia', eletricidade: 'Energia', 'energia eletrica': 'Energia', forca: 'Energia',
+  telefone: 'Telefone e Internet', internet: 'Telefone e Internet', celular: 'Telefone e Internet', telefonia: 'Telefone e Internet', wifi: 'Telefone e Internet',
+  /* locomoção e veículo */
+  aluguel: 'Locação de Imóveis', locacao: 'Locação de Imóveis', 'aluguel de imovel': 'Locação de Imóveis', 'aluguel do imovel': 'Locação de Imóveis',
+  frete: 'Frete ou Aluguel de Veiculo', 'aluguel de veiculo': 'Frete ou Aluguel de Veiculo', 'aluguel de carro': 'Frete ou Aluguel de Veiculo', 'carro alugado': 'Frete ou Aluguel de Veiculo',
+  combustivel: 'Combustivel e Lubrificantes', combustiveis: 'Combustivel e Lubrificantes', gasolina: 'Combustivel e Lubrificantes',
+  alcool: 'Combustivel e Lubrificantes', etanol: 'Combustivel e Lubrificantes', diesel: 'Combustivel e Lubrificantes',
+  oleo: 'Combustivel e Lubrificantes', lubrificante: 'Combustivel e Lubrificantes', lubrificantes: 'Combustivel e Lubrificantes',
+  abastecimento: 'Combustivel e Lubrificantes', abastecer: 'Combustivel e Lubrificantes', 'posto de gasolina': 'Combustivel e Lubrificantes',
+  'manutencao de veiculo': 'Manutenção de Veículo', 'manutencao do veiculo': 'Manutenção de Veículo', oficina: 'Manutenção de Veículo',
+  pneu: 'Manutenção de Veículo', pneus: 'Manutenção de Veículo', revisao: 'Manutenção de Veículo', 'conserto do carro': 'Manutenção de Veículo',
+  passagens: 'Passagens', passagem: 'Passagens', viagem: 'Passagens', viagens: 'Passagens', 'passagem aerea': 'Passagens',
+  hospedagem: 'Hospedagem', hotel: 'Hospedagem', pousada: 'Hospedagem', estadia: 'Hospedagem',
+  /* materiais */
+  'material de limpeza': 'Material de Limpeza', limpeza: 'Material de Limpeza', 'produtos de limpeza': 'Material de Limpeza', sabao: 'Material de Limpeza', desinfetante: 'Material de Limpeza',
+  som: 'Material de Som', 'material de som': 'Material de Som', 'equipamento de som': 'Material de Som', 'caixa de som': 'Material de Som',
+  instrumento: 'Material de Som', instrumentos: 'Material de Som', 'equipamentos de som': 'Material de Som',
+  expediente: 'Material de Expediente', 'material de expediente': 'Material de Expediente', papelaria: 'Material de Expediente', impressao: 'Material de Expediente', xerox: 'Material de Expediente',
+  'bens duraveis': 'Materiais de Bens Duráveis ou Utensílios', utensilios: 'Materiais de Bens Duráveis ou Utensílios', moveis: 'Materiais de Bens Duráveis ou Utensílios',
+  cadeira: 'Materiais de Bens Duráveis ou Utensílios', cadeiras: 'Materiais de Bens Duráveis ou Utensílios', ventilador: 'Materiais de Bens Duráveis ou Utensílios',
+  'ar condicionado': 'Materiais de Bens Duráveis ou Utensílios', bebedouro: 'Materiais de Bens Duráveis ou Utensílios', geladeira: 'Materiais de Bens Duráveis ou Utensílios',
+  /* pessoal e tributos */
+  'prebenda pastores': 'Prebenda pastores auxiliares', prebenda: 'Prebenda', 'pastores auxiliares': 'Prebenda pastores auxiliares',
+  inss: 'INSS, Taxas e Impostos Diversos', imposto: 'INSS, Taxas e Impostos Diversos', impostos: 'INSS, Taxas e Impostos Diversos',
+  taxa: 'INSS, Taxas e Impostos Diversos', taxas: 'INSS, Taxas e Impostos Diversos', tributo: 'INSS, Taxas e Impostos Diversos', iptu: 'INSS, Taxas e Impostos Diversos',
+  medicacao: 'Medicação', remedio: 'Medicação', remedios: 'Medicação', medicamento: 'Medicação', medicamentos: 'Medicação', farmacia: 'Medicação',
+  vestuario: 'Vestuário ou Ornamentação', ornamentacao: 'Vestuário ou Ornamentação', uniforme: 'Vestuário ou Ornamentação', uniformes: 'Vestuário ou Ornamentação', roupas: 'Vestuário ou Ornamentação',
+  /* eventos e obra */
+  alimentacao: 'Alimentação para Eventos', 'alimentacao para eventos': 'Alimentação para Eventos', refeicao: 'Alimentação para Eventos', refeicoes: 'Alimentação para Eventos', comida: 'Alimentação para Eventos',
+  lanche: 'Lanche EBD ou Santa Ceia', lanches: 'Lanche EBD ou Santa Ceia', ceia: 'Lanche EBD ou Santa Ceia', 'santa ceia': 'Lanche EBD ou Santa Ceia',
+  divulgacao: 'Divulgação de Eventos, Propaganda e Rádio', propaganda: 'Divulgação de Eventos, Propaganda e Rádio', radio: 'Divulgação de Eventos, Propaganda e Rádio',
+  anuncio: 'Divulgação de Eventos, Propaganda e Rádio', banner: 'Divulgação de Eventos, Propaganda e Rádio', panfleto: 'Divulgação de Eventos, Propaganda e Rádio', panfletos: 'Divulgação de Eventos, Propaganda e Rádio',
+  construcao: 'Construção, Reforma ou Ampliação', reforma: 'Construção, Reforma ou Ampliação', ampliacao: 'Construção, Reforma ou Ampliação',
+  obra: 'Construção, Reforma ou Ampliação', obras: 'Construção, Reforma ou Ampliação', pedreiro: 'Construção, Reforma ou Ampliação', 'material de construcao': 'Construção, Reforma ou Ampliação',
+  imovel: 'Aquisição de Imoveis', imoveis: 'Aquisição de Imoveis', 'aquisicao de imovel': 'Aquisição de Imoveis', 'compra de imovel': 'Aquisição de Imoveis', terreno: 'Aquisição de Imoveis',
+  /* sociais e repasses */
+  'atendimento social': 'Atendimento Social', 'cesta basica': 'Atendimento Social', assistencia: 'Atendimento Social', 'acao social': 'Atendimento Social',
+  'auxilio presidencial': 'Auxílio Presidencial 5%', presidencial: 'Auxílio Presidencial 5%',
+  'auxilio lideres': 'Auxílio lideres de Congregação', 'auxilio lider': 'Auxílio lideres de Congregação', 'lideres de congregacao': 'Auxílio lideres de Congregação',
+  'fundo convencional': 'Fundo Convencional', convencional: 'Fundo Convencional',
+  presentes: 'Presentes', presente: 'Presentes', lembranca: 'Presentes', lembrancinhas: 'Presentes', brinde: 'Presentes', brindes: 'Presentes',
+  'repasse de missoes': 'Repasse da Oferta de Missões', 'repasse missoes': 'Repasse da Oferta de Missões',
+  'sos baixo rio branco': 'S.O.S Baixo Rio Branco 1%', 'baixo rio branco': 'S.O.S Baixo Rio Branco 1%',
 };
 
 /* catálogo de contas descoberto nos JSONs baixados (vai enchendo a cada fetch) */
@@ -372,9 +391,14 @@ async function interpretar(texto) {
     }
   }
 
-  if (intencao.metrica === null && ['total_periodo', 'extrato'].includes(intencao.tipo)) {
+  /* conta livre tem precedência quando a frase fala de gasto/conta/despesa
+     específica — "gasto com combustível" não pode virar "total de despesas" */
+  if (['total_periodo', 'extrato'].includes(intencao.tipo)) {
     const conta = _localizarContaLivre(t);
-    if (conta) { intencao.conta = conta; intencao.metrica = 'conta_livre'; }
+    if (conta && (intencao.metrica === null ||
+        /\b(conta|contas|gasto|gastos|gastei|gastou|despesa|despesas|pagamento|pago|pagamos|pagou|custo|custos|valor|quanto|gastamos|saida com)\b/.test(t))) {
+      intencao.conta = conta; intencao.metrica = 'conta_livre';
+    }
   }
 
   const anos = await _anosDisponiveis();
