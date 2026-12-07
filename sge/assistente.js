@@ -1265,9 +1265,25 @@ function _injCss() {
   document.head.appendChild(st);
 }
 
+/* FAB só vive no panorama — em qualquer outro módulo ele atrapalha os botões */
+const _modSiaAtual = () => {
+  try { return typeof moduloAtual !== 'undefined' ? moduloAtual : 'dashboard'; } catch (e) { return 'dashboard'; }
+};
+function _siaVisaoMudou() {
+  if (_modSiaAtual() === 'dashboard') siaRenderFab();
+  else { document.getElementById('sia-fab')?.remove(); siaFechar(); }
+}
+function _hookVisao() {
+  if (typeof mudarVisao === 'function' && !mudarVisao._sia) {
+    const orig = mudarVisao;
+    window.mudarVisao = function (mod) { const r = orig(mod); _siaVisaoMudou(); return r; };
+    window.mudarVisao._sia = true;
+  }
+}
+
 function siaRenderFab() {
   let fab = document.getElementById('sia-fab');
-  if (!siaAtivo()) { if (fab) fab.remove(); return; }
+  if (!siaAtivo() || _modSiaAtual() !== 'dashboard') { if (fab) fab.remove(); return; }
   if (!fab) {
     _injCss();
     fab = document.createElement('button');
@@ -1578,6 +1594,7 @@ function _hookMenu() {
 }
 function siaBoot() {
   _hookMenu();
+  _hookVisao();
   siaRenderMenuItem();
   siaRenderFab();
   if (siaAtivo()) siaAquecer();
@@ -1600,6 +1617,7 @@ else siaBoot();
 setInterval(() => {
   if (siaAutorizado() || document.getElementById('sia-fab') || document.getElementById('sia-menu-item')) {
     siaRenderMenuItem(); siaRenderFab();
+    if (_modSiaAtual() !== 'dashboard' && document.getElementById('sia-panel')) siaFechar();
   }
 }, 4000);
 
