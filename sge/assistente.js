@@ -9,6 +9,7 @@
 
 const SIA_NOME = 'SIA';
 const LS_ATIVO = 'sia_ativo_v1';
+const LS_SOM = 'sia_som_v1';     // som vem DESLIGADO por padrão
 const DONOS = ['carlos daniel']; // nomes (normalizados) autorizados
 
 /* ---------- helpers ---------- */
@@ -186,7 +187,7 @@ const Catalogo = {
       for (let i = 0; i + tam <= palavras.length; i++) {
         const g = _normC(palavras.slice(i, i + tam).join(' '));
         if (g.length < 4) continue;
-        const p = _closeMatch(g, chaves, 0.88);
+        const p = _closeMatch(g, chaves, g.length >= 7 ? 0.84 : 0.88);
         if (p) { const r = _ratio(g, p); if (r > score) { melhor = this.porChave[p]; score = r; } }
       }
       if (melhor) break;
@@ -353,8 +354,10 @@ async function interpretar(texto) {
     const mPes = t.match(/\b(?:dizim\w*|ofert\w*|contribuic\w*|lancamento\w*|pagamento\w*|extrato|historico)\s+(?:do|da|de|a|o|ao|pelo|pela)\s+([a-z]+(?:\s+[a-z]+){1,4})/)
       || t.match(/\b(?:do|da|de|pelo|pela)\s+(?:membro|dizimista|obreiro|irm\w+|irmao|irma)\s+([a-z]+(?:\s+[a-z]+){1,4})/);
     if (mPes) {
-      let nome = mPes[1].replace(/\s+(?:em|de|do|da|no|na|nos|mes|ano|a|ate|e|entre|desde|para)(?:\s.*)?$/, '').trim()
-        .replace(/^(?:membro|dizimista|obreiro|irmao|irma)\s+/, '').trim();
+      let nome = mPes[1]
+        .replace(/^(?:dizim\w*|ofert\w*|contribuic\w*|lancamento\w*|pagamento\w*|extrato|historico)\s+(?:do|da|de|a|o|ao|pelo|pela)\s+/, '')
+        .replace(/^(?:membro|dizimista|obreiro|irm\w+|irmao|irma)\s+/, '')
+        .replace(/\s+(?:em|de|do|da|no|na|nos|mes|ano|a|ate|e|entre|desde|para|pra|pro)(?:\s.*)?$/, '').trim();
       const chaveC = _normC(nome);
       const ehCong = chaveC && Catalogo.nomes.some(([, ch]) => chaveC === ch || (ch.length >= 4 && ch.includes(chaveC) && chaveC.length >= 4));
       const genericoPes = new Set('mes ano semana conselho campo igreja congregacao membro dizimista total cada passado proximo este esse atual hoje ontem todo todos geral dia janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split(' '));
@@ -546,7 +549,23 @@ async function _execTotalPeriodo(intencao) {
   const tabela = { colunas: ['Período', rotulo], linhas: mesesPeriodo.map(([a, m]) =>
     [`${MESES[m - 1]}/${a}`, mesesComDados.has(`${a}-${m}`) ? _moeda(porMes[`${a}-${m}`] || 0) : '—']) };
   tabela.linhas.push([mid === 'saldo' ? 'ÚLTIMO SALDO' : 'TOTAL', _moeda(total)]);
-  const grafico = mesesOrd.length > 1 ? { tipo: 'linha', titulo: `${rotulo} — ${per.descricao}`, labels, datasets: [{ label: rotulo, dados }] } : null;
+
+  /* quebra por grupo: campo → por conselho; conselho → por congregação */
+  let grafico = mesesOrd.length > 1 ? { tipo: 'linha', titulo: `${rotulo} — ${per.descricao}`, labels, datasets: [{ label: rotulo, dados }] } : null;
+  if (!intencao.congregacao && mid !== 'saldo') {
+    const nomeGrupo = intencao.conselho ? (l => (l.congregacao || '').trim() || '—')
+                                        : (l => (l.conselho || '').trim() || '—');
+    const porGrupo = {};
+    for (const l of linhas) { const g = nomeGrupo(l); porGrupo[g] = (porGrupo[g] || 0) + (conta ? _valorConta(l, conta.chave) : _valorMetrica(mid, l)); }
+    const grupos = Object.entries(porGrupo).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
+    if (grupos.length > 1) {
+      const rotGrupo = intencao.conselho ? 'congregação' : 'conselho';
+      texto += `\n**Por ${rotGrupo}:** ` + grupos.map(([g, v]) => `${g} ${_moeda(v)}`).join(' · ');
+      tabela.linhas.push(['', '']);
+      for (const [g, v] of grupos) tabela.linhas.push([g.toUpperCase(), _moeda(v)]);
+      grafico = { tipo: 'barra', titulo: `${rotulo} por ${rotGrupo} — ${per.descricao}`, labels: grupos.map(x => x[0]), datasets: [{ label: rotulo, dados: grupos.map(x => Math.round(x[1] * 100) / 100) }] };
+    }
+  }
 
   let perFala = per.descricao;
   if (per.ano_ini === per.ano_fim && per.mes_ini === 1 && per.mes_fim === 12 && perFala.startsWith('ano de')) perFala = String(per.ano_fim);
@@ -938,6 +957,9 @@ function siaAbrir() {
           <p class="text-xs font-bold">${SIA_NOME} <span class="font-normal opacity-60">· assistente do SGE</span></p>
           <p class="text-[9px]" style="color:var(--text-muted)">consulta ofertas, dízimos, contas, extratos e membros</p>
         </div>
+        <button id="sia-som" type="button" class="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer" style="color:var(--text-muted)" onclick="siaAlternarSom()" title="Som das respostas">
+          <i class="fa-solid fa-volume-xmark text-sm"></i>
+        </button>
         <button type="button" class="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer" style="color:var(--text-muted)" onclick="siaLimparContexto()" title="Limpar contexto">
           <i class="fa-solid fa-eraser text-sm"></i>
         </button>
@@ -961,6 +983,7 @@ function siaAbrir() {
     </div>`;
   document.body.appendChild(p);
   document.getElementById('sia-inp').addEventListener('keydown', e => { if (e.key === 'Enter') siaEnviar(); });
+  _renderSom();
   _initMic();
   if (!_uiPronta) {
     _uiPronta = true;
@@ -1024,6 +1047,21 @@ function _addMsg(resp, ehUser) {
   return b;
 }
 
+function siaSomOn() { return localStorage.getItem(LS_SOM) === '1'; }
+function siaAlternarSom() {
+  const novo = !siaSomOn();
+  localStorage.setItem(LS_SOM, novo ? '1' : '0');
+  _renderSom();
+  if (!novo) try { speechSynthesis.cancel(); } catch (e) {}
+  if (typeof toast === 'function') toast(novo ? 'Som do ' + SIA_NOME + ' ligado.' : SIA_NOME + ' silenciado.');
+}
+function _renderSom() {
+  const b = document.getElementById('sia-som'); if (!b) return;
+  const on = siaSomOn();
+  b.innerHTML = `<i class="fa-solid ${on ? 'fa-volume-high' : 'fa-volume-xmark'} text-sm"></i>`;
+  b.style.color = on ? 'var(--color-primary)' : 'var(--text-muted)';
+}
+
 let _falando = null;
 function _falar(txt) {
   try {
@@ -1059,6 +1097,7 @@ function _initMic() {
       const inp = document.getElementById('sia-inp');
       if (inp) inp.value = '';
       _rec.onresult = ev => {
+        if (!_gravando) return; // eventos tardios após stop não sujam o campo
         let interim = '';
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
           if (ev.results[i].isFinal) _finalTxt += ev.results[i][0].transcript + ' ';
@@ -1085,7 +1124,7 @@ function _initMic() {
   };
 }
 function _pararGravacao(enviar) {
-  _gravando = false;
+  _gravando = false; _finalTxt = '';
   try { _rec && _rec.stop(); } catch (e) {}
   const btn = document.getElementById('sia-mic'); if (btn) btn.style.color = 'var(--text-muted)';
   if (enviar) {
@@ -1115,7 +1154,7 @@ async function _perguntarEResponder(txt) {
     const resp = await perguntar(txt);
     tp.remove();
     _addMsg(resp, false);
-    if (resp.fala) _falar(resp.fala);
+    if (resp.fala && siaSomOn()) _falar(resp.fala);
   } catch (e) {
     tp.remove();
     _addMsg({ texto: 'Erro de conexão — verifique a internet e tente de novo.' }, false);
@@ -1145,6 +1184,7 @@ window.siaFechar = siaFechar;
 window.siaEnviar = siaEnviar;
 window.siaEnviarTexto = siaEnviarTexto;
 window.siaLimparContexto = siaLimparContexto;
+window.siaAlternarSom = siaAlternarSom;
 window.siaBoot = siaBoot;
 window.SIA = { perguntar, autorizado: siaAutorizado, ativo: siaAtivo, nome: SIA_NOME };
 
