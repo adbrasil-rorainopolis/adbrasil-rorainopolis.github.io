@@ -329,16 +329,41 @@ async function interpretar(texto) {
 
   await Catalogo.carregar();
 
+  /* ação de navegação: "abre o financeiro", "vai pra gestão", "abre a tela de membros" */
+  const mAbrir = t.match(/^(?:abre|abra|abrir|vai|va|leva(?:-me)?|me leva|ir pra|ir para)\s+(?:a\s+|o\s+|pra\s+|para\s+|no\s+|na\s+)?(?:tela\s+(?:de|do|da)\s+|modulo\s+(?:de|do|da)\s+)?([a-z]+)/);
+  if (mAbrir) {
+    const TELAS = { financeiro: 'financeiro', gestao: 'gestao', dashboard: 'dashboard', inicio: 'dashboard', panorama: 'dashboard',
+      dizimistas: 'dizimistas', secretaria: 'secretaria', missoes: 'missoes', contabil: 'contabil', membros: 'dizimistas', caixa: 'financeiro' };
+    const mod = TELAS[_norm(mAbrir[1])];
+    if (mod) { intencao.tipo = 'acao'; intencao.acao = 'abrir'; intencao.tela = mod; intencao.confianca = 0.95; return intencao; }
+  }
+
   if (/\b(quantos|quantas|total de|numero de)\s+(membros|dizimistas|congregados)\b/.test(t) ||
       /\b(membros|dizimistas)\b.*\b(tem|existem|ha|cadastrados|ativos)\b/.test(t)) {
     intencao.tipo = 'membros'; intencao.metrica = 'membros';
+  } else if (/\bquem (mais |menos )?(dizim\w*|contribu\w*|ofert\w*)\b/.test(t) ||
+      /\bquem (parou|deixou|esta sem|nao esta|ta sem)\b/.test(t) ||
+      /\b(dizimistas?\s+)?(mais\s+fieis|mais\s+assiduos?|fidelidade\s+dos\s+dizimistas)\b/.test(t) ||
+      /\b(novos?\s+dizimistas|dizimistas\s+novos)\b/.test(t) ||
+      /\b(parou|pararam|deixou|deixaram)\s*(de\s+)?(dizim\w*|contribu\w*|ofert\w*)\b/.test(t) ||
+      /\bdizimistas?\s+(ausentes|inativos?|sumiram)\b/.test(t)) {
+    /* análise de PESSOAS — tem que vir antes do ranking de congregações */
+    intencao.tipo = 'dizimistas_analise';
+    if (/\b(parou|pararam|deixou|deixaram|ausentes|inativos?|sumiu|sumiram|esta sem|nao esta|ta sem)\b/.test(t)) intencao.diz_sub = 'ausentes';
+    else if (/\b(novos?)\b/.test(t)) intencao.diz_sub = 'novos';
+    else intencao.diz_sub = 'fieis';
+    intencao.metrica = 'dizimos';
   } else if (/\branking\b/.test(t) || /\bquais congregac/.test(t) ||
       /\bcongregac\w*\s+(que\s+)?(mais|menos)\b/.test(t) ||
       /\b(mais|menos)\s+(ofert|dizim|arrecad|contribu)/.test(t) ||
       /\b(maiores|menores)\s+(ofertantes|dizimistas|arrecadadoras)\b/.test(t)) {
     intencao.tipo = 'ranking';
-  } else if (/\b(compar|versus|vs\b|contra)\b/.test(t)) {
+  } else if (/\b(compar\w*|versus|vs\b|contra|em relacao|diferenca entre)\b/.test(t) ||
+      /\b(cresceu|crescimento|variacao|variacao percentual|evoluiu|evolucao|melhorou|piorou|aumentou|diminuiu|caiu|subiu)\b/.test(t) ||
+      /\b(projecao|projetar|previsao|vai fechar|fecha o ano|fechar o ano|tendencia|ritmo)\b/.test(t)) {
     intencao.tipo = 'comparativo';
+    if (/\b(projecao|projetar|previsao|vai fechar|fecha o ano|fechar o ano|tendencia|ritmo)\b/.test(t)) intencao.comp_sub = 'projecao';
+    else if (/\b(ano passado|ano anterior|mesmo periodo|mesma epoca)\b/.test(t)) intencao.comp_sub = 'ano_anterior';
   } else if (/\b(extrato|consolidad\w*|resumo|prestac\w*\s*de\s*contas|relatorio)\b/.test(t)) {
     intencao.tipo = 'extrato';
   }
@@ -403,6 +428,15 @@ async function interpretar(texto) {
 
   const anos = await _anosDisponiveis();
   intencao.periodo = _extrairPeriodo(t, anos) || _periodoPadrao(anos);
+
+  /* ações de saída: pdf / compartilhar / exportar log de aprendizado */
+  if (/\b(log de aprendiz|exporta(r|e)? o log|baixa(r|e)? o log|me manda o log|ver o log|mostra o log)\b/.test(t)) {
+    intencao.acao = 'log';
+  } else if (/\b(em\s+pdf|num\s+pdf|gera(r|e)?\s+(um\s+|o\s+)?pdf|exporta(r|e)?\b|imprim\w+|baixa(r|e)?\s+(o\s+|esse\s+|isso\s+)?(em\s+)?pdf)\b/.test(t)) {
+    intencao.acao = 'pdf';
+  } else if (/\b(compartilh\w+|manda(r|e)?\s+pra\s+mim|envia(r|e)?\s+pra\s+mim|whatsapp|zap)\b/.test(t)) {
+    intencao.acao = 'compartilhar';
+  }
 
   let score = 0.35;
   if (intencao.metrica) score += 0.35;
@@ -720,6 +754,253 @@ async function _execDizimosMembro(intencao) {
     fala: `${mem.nome} tem ${lancs.length} lançamentos, total ${_moeda(total)}. Contribuiu em ${mesesContrib.size} de ${mesesPeriodo.length} meses.`, tabela, grafico };
 }
 
+/* ---------- comparativo / tendências / projeção ---------- */
+function _todasCongregacoes(t) {
+  const q = _normC(t); const out = [];
+  for (const [nome, chave] of Catalogo.nomes) {
+    if (chave.length >= 4 && q.includes(chave) && !out.includes(nome)) out.push(nome);
+  }
+  for (const [alias, oficial] of Object.entries(ALIAS_CONG)) {
+    if (new RegExp('(?<![a-z0-9])' + _norm(alias).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z0-9])').test(t)) {
+      const nome = Catalogo.porChave[_normC(oficial)] || oficial;
+      if (!out.includes(nome)) out.push(nome);
+    }
+  }
+  return out;
+}
+
+async function _serieMeses(per, congregacao, conselho, conta, mid) {
+  const linhas = (await _linhasMovimento(per)).filter(l =>
+    _congBate(l.congregacao, congregacao) && _consBate(l.conselho, conselho));
+  const porMes = {};
+  for (const l of linhas) {
+    const k = `${l.ano}-${l.mes_idx}`;
+    porMes[k] = (porMes[k] || 0) + (conta ? _valorConta(l, conta.chave) : _valorMetrica(mid, l));
+  }
+  return { linhas, porMes };
+}
+const _rotComp = (conta, mid) => conta ? conta.rotulo : (METRICAS[mid]?.rotulo || mid);
+const _mesLabel = k => { const [a, m] = k.split('-').map(Number); return `${MESES[m - 1].slice(0, 3)}/${String(a).slice(2)}`; };
+const _varPct = (a, b) => b ? ((a - b) / Math.abs(b) * 100) : null;
+const _fmtVar = v => v === null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')}%`;
+
+async function _execComparativo(intencao) {
+  const per = intencao.periodo;
+  const conta = intencao.conta;
+  const mid = conta ? 'conta_livre' : (['entradas', 'ofertas', 'dizimos', 'despesas', 'saldo'].includes(intencao.metrica) ? intencao.metrica : 'entradas');
+  const rotulo = _rotComp(conta, mid);
+  const t = _norm(intencao.pergunta || '');
+  const alvos = _todasCongregacoes(t);
+  if (!alvos.length && intencao.congregacao) alvos.push(intencao.congregacao);
+  const alvo = alvos[0] || null;
+  const escopo = alvo ? ` de ${alvo}` : (intencao.conselho ? ` do ${intencao.conselho}` : ' de todo o campo');
+
+  /* projeção: "vai fechar o ano com quanto", "tendência", "ritmo" */
+  if (intencao.comp_sub === 'projecao') {
+    const { linhas, porMes } = await _serieMeses(per, alvo, intencao.conselho, conta, mid);
+    if (!linhas.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem dados de ${rotulo}${escopo} em ${per.descricao}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+    const mesesComDados = Object.keys(porMes);
+    const total = Object.values(porMes).reduce((s, v) => s + v, 0);
+    const media = total / mesesComDados.length;
+    const mesesPer = _listaMeses(per).length;
+    const projecao = media * mesesPer;
+    const chaves = mesesComDados.sort();
+    const texto = `Projeção de ${rotulo}${escopo} para ${per.descricao}: **${_moeda(projecao)}**`
+      + ` — média de ${_moeda(media)}/mês em ${mesesComDados.length} meses fechados (${_moeda(total)} até agora).`
+      + ` _Projeção linear pela média atual, sem sazonalidade._`;
+    const labels = chaves.map(_mesLabel); labels.push('projeção');
+    const dados = chaves.map(k => Math.round(porMes[k] * 100) / 100); dados.push(Math.round(projecao * 100) / 100);
+    const grafico = { tipo: 'barra', titulo: `${rotulo} — realizado + projeção`, labels, datasets: [{ label: rotulo, dados }] };
+    const tabela = { colunas: ['Mês', rotulo], linhas: chaves.map(k => [_mesLabel(k), _moeda(porMes[k])]) };
+    tabela.linhas.push(['MÉDIA MENSAL', _moeda(media)], [`PROJEÇÃO ${mesesPer} MESES`, _moeda(projecao)]);
+    return { sucesso: true, tipo: 'comparativo', texto,
+      fala: `Projeção de ${rotulo}: ${_moeda(projecao)}, média ${_moeda(media)} por mês.`, tabela, grafico };
+  }
+
+  /* dois alvos explícitos: "compara a sede com a filadélfia" */
+  if (alvos.length >= 2) {
+    const [a1, a2] = alvos;
+    const s1 = await _serieMeses(per, a1, intencao.conselho, conta, mid);
+    const s2 = await _serieMeses(per, a2, intencao.conselho, conta, mid);
+    if (!s1.linhas.length && !s2.linhas.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem dados de ${a1} nem ${a2} em ${per.descricao}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+    const t1 = Object.values(s1.porMes).reduce((s, v) => s + v, 0);
+    const t2 = Object.values(s2.porMes).reduce((s, v) => s + v, 0);
+    const dif = _varPct(t1, t2);
+    const maior = t1 >= t2 ? a1 : a2;
+    const texto = `**${a1}**: ${_moeda(t1)} · **${a2}**: ${_moeda(t2)} (${rotulo}, ${per.descricao}).`
+      + ` ${maior} está na frente — diferença de ${_moeda(Math.abs(t1 - t2))} (${_fmtVar(dif)} de ${a1} sobre ${a2}).`;
+    const chaves = [...new Set([...Object.keys(s1.porMes), ...Object.keys(s2.porMes)])].sort();
+    const tabela = { colunas: ['Mês', a1, a2], linhas: chaves.map(k => [_mesLabel(k), _moeda(s1.porMes[k] || 0), _moeda(s2.porMes[k] || 0)]) };
+    tabela.linhas.push(['TOTAL', _moeda(t1), _moeda(t2)]);
+    const grafico = { tipo: 'linha', titulo: `${rotulo} — ${a1} × ${a2}`, labels: chaves.map(_mesLabel),
+      datasets: [{ label: a1, dados: chaves.map(k => Math.round((s1.porMes[k] || 0) * 100) / 100) },
+                 { label: a2, dados: chaves.map(k => Math.round((s2.porMes[k] || 0) * 100) / 100) }] };
+    return { sucesso: true, tipo: 'comparativo', texto,
+      fala: `${a1}: ${_moeda(t1)}. ${a2}: ${_moeda(t2)}. ${maior} na frente.`, tabela, grafico };
+  }
+
+  /* um alvo (ou campo) contra o mesmo período do ano anterior */
+  const perA = { ano_ini: per.ano_ini - 1, mes_ini: per.mes_ini, ano_fim: per.ano_fim - 1, mes_fim: per.mes_fim,
+    descricao: `${MESES[per.mes_ini - 1]}/${per.ano_ini - 1}${per.mes_fim !== per.mes_ini || per.ano_fim !== per.ano_ini ? ' a ' + MESES[per.mes_fim - 1] + '/' + (per.ano_fim - 1) : ''}` };
+  const sA = await _serieMeses(perA, alvo, intencao.conselho, conta, mid);
+  const sB = await _serieMeses(per, alvo, intencao.conselho, conta, mid);
+  if (!sA.linhas.length && !sB.linhas.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem dados de ${rotulo}${escopo} nos dois períodos.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const tA = Object.values(sA.porMes).reduce((s, v) => s + v, 0);
+  const tB = Object.values(sB.porMes).reduce((s, v) => s + v, 0);
+  const difAno = _varPct(tB, tA);
+  const direcao = tB > tA ? 'cresceu' : (tB < tA ? 'caiu' : 'ficou estável');
+  const texto = `${rotulo}${escopo}: **${_moeda(tB)}** em ${per.descricao} vs **${_moeda(tA)}** no mesmo período de ${per.ano_ini - 1} — ${direcao} **${_fmtVar(difAno)}** (${_moeda(Math.abs(tB - tA))}).`
+    + (!tA ? ' _Sem base no ano anterior pra comparar percentual._' : '');
+  const chavesB = Object.keys(sB.porMes).sort();
+  const tabela = { colunas: ['Mês', `${per.ano_ini - 1}`, `${per.ano_ini}`],
+    linhas: chavesB.map(k => { const [a, m] = k.split('-').map(Number); const kA = `${a - 1}-${m}`; return [_mesLabel(k), sA.porMes[kA] != null ? _moeda(sA.porMes[kA]) : '—', _moeda(sB.porMes[k])]; }) };
+  tabela.linhas.push(['TOTAL', _moeda(tA), _moeda(tB)]);
+  const grafico = { tipo: 'linha', titulo: `${rotulo} — ${per.ano_ini - 1} × ${per.ano_ini}`, labels: chavesB.map(_mesLabel),
+    datasets: [{ label: String(per.ano_ini - 1), dados: chavesB.map(k => { const [a, m] = k.split('-').map(Number); return Math.round((sA.porMes[`${a - 1}-${m}`] || 0) * 100) / 100; }) },
+               { label: String(per.ano_ini), dados: chavesB.map(k => Math.round(sB.porMes[k] * 100) / 100) }] };
+  return { sucesso: true, tipo: 'comparativo', texto,
+    fala: `${rotulo}: ${_moeda(tB)} contra ${_moeda(tA)} no ano anterior. ${direcao}.`, tabela, grafico };
+}
+
+/* ---------- análise pastoral de dizimistas ---------- */
+async function _execDizimistasAnalise(intencao) {
+  const per = intencao.periodo;
+  const sub = intencao.diz_sub || 'fieis';
+  const ms = (await _membrosAtivos()).filter(_membroAtivo);
+  const porId = {};
+  for (const m of ms) {
+    const id = String(m.id ?? '').replace(/\D/g, '');
+    if (id && _congBate(m.congregacao, intencao.congregacao) && _consBate(m.conselho, intencao.conselho)) porId[id] = m;
+  }
+  const anos = new Set(); for (const [a] of _listaMeses(per)) anos.add(a);
+  const stats = {};
+  let maxYm = -1;
+  for (const a of anos) {
+    for (const r of await _lancamentosAno(a)) {
+      const id = String(r.id ?? '').replace(/\D/g, '');
+      const m = porId[id]; if (!m) continue;
+      const mi = MESES.findIndex(x => _norm(x) === _norm(r.mes)) + 1; if (!mi) continue;
+      const ym = (+r.ano || a) * 12 + mi;
+      if (ym > maxYm) maxYm = ym;
+      const st = stats[id] ||= { m, meses: new Set(), total: 0, ultimo: -1, primeiro: Infinity };
+      st.meses.add(ym); st.total += _num(r.valor);
+      if (ym > st.ultimo) st.ultimo = ym;
+      if (ym < st.primeiro) st.primeiro = ym;
+    }
+  }
+  const escopo = intencao.congregacao || intencao.conselho || 'todo o campo';
+  const descYm = ym => ym > 0 ? `${MESES[(ym % 12 || 12) - 1]}/${Math.floor((ym - 1) / 12)}` : '—';
+  const mesesPer = _listaMeses(per).length;
+  const ini = per.ano_ini * 12 + per.mes_ini, fim = per.ano_fim * 12 + per.mes_fim;
+  let itens, colunas, linhas, titulo;
+  if (sub === 'ausentes') {
+    /* contribuía antes mas está há 2+ meses sem lançar (recorte: último mês com dados) */
+    const limite = maxYm - 1;
+    itens = Object.values(stats).filter(s => s.ultimo > 0 && s.ultimo <= limite - 1)
+      .sort((a, b) => a.ultimo - b.ultimo).slice(0, 15);
+    titulo = `Dizimistas que pararam de contribuir — ${escopo}`;
+    colunas = ['Nome', 'Congregação', 'Último lanç.', 'Total no ano'];
+    linhas = itens.map(s => [s.m.nome, s.m.congregacao || '—', descYm(s.ultimo), _moeda(s.total)]);
+  } else if (sub === 'novos') {
+    itens = Object.values(stats).filter(s => s.primeiro >= ini && s.primeiro <= fim)
+      .sort((a, b) => b.primeiro - a.primeiro).slice(0, 15);
+    titulo = `Novos dizimistas em ${per.descricao} — ${escopo}`;
+    colunas = ['Nome', 'Congregação', 'Desde', 'Meses', 'Total'];
+    linhas = itens.map(s => [s.m.nome, s.m.congregacao || '—', descYm(s.primeiro), s.meses.size, _moeda(s.total)]);
+  } else {
+    itens = Object.values(stats).sort((a, b) => (b.meses.size - a.meses.size) || (b.total - a.total)).slice(0, 15);
+    titulo = `Dizimistas mais fiéis em ${per.descricao} — ${escopo}`;
+    colunas = ['#', 'Nome', 'Congregação', `Meses (de ${mesesPer})`, 'Total'];
+    linhas = itens.map((s, i) => [i + 1, s.m.nome, s.m.congregacao || '—', s.meses.size, _moeda(s.total)]);
+  }
+  if (!itens.length) {
+    return { sucesso: true, tipo: 'sem_dados',
+      texto: sub === 'ausentes' ? `Nenhum dizimista parou de contribuir — todos lançaram no último mês com dados.` : `Sem dados de dizimistas ${intencao.congregacao || intencao.conselho ? 'em ' + escopo : ''} em ${per.descricao}.`,
+      fala: 'Sem dados para essa análise.', tabela: null, grafico: null };
+  }
+  const texto = `**${titulo}:**\n` + itens.slice(0, 10).map((s, i) =>
+    sub === 'ausentes' ? `• **${s.m.nome}** — último: ${descYm(s.ultimo)}`
+    : sub === 'novos' ? `• **${s.m.nome}** — desde ${descYm(s.primeiro)} (${_moeda(s.total)})`
+    : `${i + 1}º **${s.m.nome}** — ${s.meses.size}/${mesesPer} meses · ${_moeda(s.total)}`).join('\n');
+  const grafico = sub === 'fieis' && itens.length > 1
+    ? { tipo: 'barra', titulo: 'Meses contribuídos', labels: itens.slice(0, 10).map(s => s.m.nome.split(' ').slice(0, 2).join(' ')), datasets: [{ label: 'Meses', dados: itens.slice(0, 10).map(s => s.meses.size) }] }
+    : null;
+  return { sucesso: true, tipo: 'dizimistas_analise', texto,
+    fala: `${itens.length} dizimistas encontrados. Primeiro: ${itens[0].m.nome}.`,
+    tabela: { colunas, linhas }, grafico };
+}
+
+/* ---------- ações (abrir tela / pdf / compartilhar / log) ---------- */
+const LS_LOG = 'sia_log';
+function _siaLog(tipo, dados) {
+  try {
+    const arr = JSON.parse(localStorage.getItem(LS_LOG) || '[]');
+    arr.push({ em: new Date().toISOString(), tipo, ...dados });
+    localStorage.setItem(LS_LOG, JSON.stringify(arr.slice(-400)));
+  } catch (e) {}
+}
+
+function _execAbrir(intencao) {
+  const mod = intencao.tela || 'dashboard';
+  setTimeout(() => {
+    try { siaFechar(); } catch (e) {}
+    try { mudarVisao(mod); } catch (e) {}
+    if (typeof toast === 'function') toast(`Abrindo ${mod}…`);
+  }, 900);
+  return { sucesso: true, tipo: 'acao', texto: `Abrindo **${mod}** pra você.`, fala: `Abrindo ${mod}.`, tabela: null, grafico: null };
+}
+
+const _plain = s => String(s || '').replace(/\*\*/g, '').replace(/_/g, '');
+
+async function _siaGerarPdf(resp, intencao) {
+  const JsPDF = window.jspdf && window.jspdf.jsPDF;
+  if (!JsPDF) { resp.texto += '\n\n_Não consegui gerar o PDF — biblioteca não carregou._'; return; }
+  try {
+    const doc = new JsPDF({ unit: 'mm', format: 'a4' });
+    doc.setFontSize(14); doc.text(`SGE · ${SIA_NOME} — consulta`, 14, 15);
+    doc.setFontSize(9); doc.setTextColor(120);
+    doc.text(`Pergunta: ${_plain(intencao.pergunta || '')}  ·  ${new Date().toLocaleString('pt-BR')}`, 14, 21);
+    doc.setTextColor(0); doc.setFontSize(10);
+    const corpo = doc.splitTextToSize(_plain(resp.texto), 182);
+    doc.text(corpo, 14, 30);
+    if (resp.tabela?.linhas?.length && doc.autoTable) {
+      doc.autoTable({ head: [resp.tabela.colunas], body: resp.tabela.linhas.map(l => l.map(c => String(c))),
+        startY: 30 + corpo.length * 4.6 + 4, styles: { fontSize: 8 } });
+    }
+    doc.save(`sia_${resp.tipo || 'consulta'}.pdf`);
+    resp.texto += '\n\n_PDF gerado — confira seus downloads._';
+  } catch (e) { resp.texto += '\n\n_Falha ao gerar o PDF._'; }
+}
+
+async function _siaCompartilhar(resp) {
+  const plain = _plain(resp.texto) + (resp.tabela?.linhas?.length
+    ? '\n\n' + resp.tabela.colunas.join(' | ') + '\n' + resp.tabela.linhas.map(l => l.join(' | ')).join('\n') : '');
+  try {
+    if (navigator.share) { await navigator.share({ title: `SGE · ${SIA_NOME}`, text: plain }); resp.texto += '\n\n_Compartilhado._'; }
+    else { await navigator.clipboard.writeText(plain); resp.texto += '\n\n_Copiei pra área de transferência — cole onde quiser._'; }
+  } catch (e) { /* usuário cancelou */ }
+}
+
+function _execExportLog() {
+  let arr = []; try { arr = JSON.parse(localStorage.getItem(LS_LOG) || '[]'); } catch (e) {}
+  if (!arr.length) {
+    return { sucesso: true, tipo: 'acao', texto: 'O log de aprendizado está vazio — até agora entendi tudo (ou ninguém avaliou resposta ainda).', fala: 'Log vazio.', tabela: null, grafico: null };
+  }
+  const por = {}; for (const e of arr) por[e.tipo] = (por[e.tipo] || 0) + 1;
+  const resumo = Object.entries(por).map(([k, v]) => `${k}: ${v}`).join(' · ');
+  const payload = JSON.stringify(arr.slice(-200), null, 1).slice(0, 28000);
+  (async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: 'SIA — log de aprendizado', text: payload });
+      else await navigator.clipboard.writeText(payload);
+      if (typeof toast === 'function') toast('Log exportado.');
+    } catch (e) {}
+  })();
+  return { sucesso: true, tipo: 'acao',
+    texto: `Log de aprendizado: **${arr.length}** registros (${resumo}). Exportei pra você me mandar.`,
+    fala: `${arr.length} registros no log.`, tabela: null, grafico: null };
+}
+
 const SUGESTOES_PADRAO = [
   'Total de entradas da Sede em 2026',
   'Extrato da Sede em outubro de 2026',
@@ -810,6 +1091,8 @@ function _mesclarContexto(intencao, ctx) {
   const slots = ['metrica', 'congregacao', 'conselho'];
   if (tf === 'dizimos_membro') slots.push('membro_busca');
   if (tf === 'total_periodo') slots.push('conta');
+  if (tf === 'dizimistas_analise') slots.push('diz_sub');
+  if (tf === 'comparativo') slots.push('comp_sub');
   for (const s of slots) if (!intencao[s] && ctx[s]) intencao[s] = ctx[s];
   if ((!intencao.periodo || intencao.periodo.implicito) && ctx.periodo) intencao.periodo = ctx.periodo;
   intencao.herdado = true;
@@ -824,24 +1107,37 @@ async function perguntar(texto) {
   const ehCont = RE_CONTINUACAO.test(t) || t.split(' ').length <= 3;
   const achouAlgo = !!(intencao.metrica || intencao.congregacao || intencao.conselho || intencao.conta ||
     intencao.membro_busca || (intencao.periodo && !intencao.periodo.implicito) ||
-    ['ranking', 'extrato', 'membros', 'comparativo'].includes(intencao.tipo));
+    ['ranking', 'extrato', 'membros', 'comparativo', 'dizimistas_analise'].includes(intencao.tipo));
   if (SIA_CTX.ultimo && achouAlgo && ehCont && !['saudacao', 'vazio'].includes(intencao.tipo)) {
     intencao = _mesclarContexto(intencao, SIA_CTX.ultimo);
   }
 
   let resposta;
   try {
-    if (intencao.tipo === 'vazio') resposta = _execIndefinido(intencao, SIA_CTX.falhas);
+    if (intencao.acao === 'log') resposta = _execExportLog();
+    else if (intencao.tipo === 'acao') resposta = _execAbrir(intencao);
+    else if (intencao.tipo === 'vazio') resposta = _execIndefinido(intencao, SIA_CTX.falhas);
     else if (intencao.tipo === 'saudacao') resposta = _execSaudacao(intencao);
     else if (intencao.tipo === 'indefinido') resposta = _execIndefinido(intencao, ++SIA_CTX.falhas);
     else if (intencao.tipo === 'extrato') resposta = await _execExtrato(intencao);
     else if (intencao.tipo === 'ranking') resposta = await _execRanking(intencao);
     else if (intencao.tipo === 'membros') resposta = await _execMembros(intencao);
     else if (intencao.tipo === 'dizimos_membro') resposta = await _execDizimosMembro(intencao);
+    else if (intencao.tipo === 'dizimistas_analise') resposta = await _execDizimistasAnalise(intencao);
+    else if (intencao.tipo === 'comparativo') resposta = await _execComparativo(intencao);
     else resposta = await _execTotalPeriodo(intencao);
   } catch (e) {
     resposta = { sucesso: false, tipo: 'erro', texto: 'Deu erro ao consultar os dados — tenta de novo.', fala: 'Erro na consulta.', tabela: null, grafico: null };
   }
+
+  /* pós-ações: gerar pdf / compartilhar a resposta obtida */
+  if (resposta.sucesso && intencao.acao === 'pdf') await _siaGerarPdf(resposta, intencao);
+  else if (resposta.sucesso && intencao.acao === 'compartilhar') await _siaCompartilhar(resposta);
+
+  /* log de aprendizado: falhas e baixa confiança viram insumo pra melhoria */
+  if (intencao.tipo === 'indefinido' || intencao.tipo === 'vazio') _siaLog('nao_entendi', { pergunta: texto });
+  else if (resposta.tipo === 'sem_dados') _siaLog('sem_dados', { pergunta: texto, entendeu: intencao.tipo });
+  else if (resposta.sucesso && (+intencao.confianca || 0) < 0.5) _siaLog('confianca_baixa', { pergunta: texto, conf: intencao.confianca, entendeu: intencao.tipo });
 
   if (['indefinido', 'saudacao', 'desambiguacao'].includes(intencao.tipo) || !resposta.sucesso) {
     /* não guarda contexto de falhas */
@@ -849,7 +1145,7 @@ async function perguntar(texto) {
     SIA_CTX.falhas = 0;
     SIA_CTX.ultimo = { tipo: intencao.tipo, metrica: intencao.metrica, congregacao: intencao.congregacao,
       conselho: intencao.conselho, membro_busca: intencao.membro_busca, conta: intencao.conta,
-      periodo: intencao.periodo };
+      periodo: intencao.periodo, comp_sub: intencao.comp_sub, diz_sub: intencao.diz_sub };
   }
 
   const naoRec = intencao.congregacao_nao_reconhecida;
@@ -861,6 +1157,8 @@ async function perguntar(texto) {
     const alvoTxt = intencao.congregacao || intencao.conselho || 'todo o campo';
     let rot = 'consulta';
     if (intencao.tipo === 'extrato') rot = 'extrato';
+    else if (intencao.tipo === 'comparativo') rot = 'comparação';
+    else if (intencao.tipo === 'dizimistas_analise') rot = 'análise de dizimistas';
     else if (intencao.tipo === 'dizimos_membro') rot = `dízimos de ${intencao.membro_busca || 'membro'}`;
     else rot = (intencao.conta?.rotulo) || ROTULO_M[intencao.metrica] || (METRICAS[intencao.metrica]?.rotulo) || 'consulta';
     resposta.texto = `_Entendi: **${rot}** de **${alvoTxt}** em **${intencao.periodo?.descricao || '?'}** — se não era isso, toque numa alternativa._\n\n` + resposta.texto;
@@ -934,7 +1232,11 @@ function _injCss() {
     margin:0 1.5px;animation:siaType 1s infinite}
   .sia-typing i:nth-child(2){animation-delay:.15s}.sia-typing i:nth-child(3){animation-delay:.3s}
   @keyframes siaType{0%,100%{opacity:.3;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
-  .sia-canvas-box{margin-top:8px;height:150px;position:relative}`;
+  .sia-canvas-box{margin-top:8px;height:150px;position:relative}
+  .sia-fb{display:flex;gap:6px;margin-top:6px;justify-content:flex-end}
+  .sia-fb-btn{width:26px;height:22px;border-radius:7px;border:1px solid var(--border-color);
+    background:transparent;color:var(--text-muted);font-size:10px;cursor:pointer}
+  .sia-fb-btn:active{border-color:var(--color-primary);color:var(--color-primary)}`;
   document.head.appendChild(st);
 }
 
@@ -1079,10 +1381,33 @@ function _addMsg(resp, ehUser) {
     meta.innerHTML = '<i class="fa-solid fa-arrow-rotate-left mr-1"></i>contexto anterior';
     b.appendChild(meta);
   }
+  /* feedback 👍/👎 — alimenta o log de aprendizado */
+  if (!ehUser && resp && !['saudacao'].includes(resp.tipo)) {
+    const idx = _RESP.push(resp) - 1;
+    const fb = document.createElement('div');
+    fb.className = 'sia-fb';
+    const mk = (nota, ic) => {
+      const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'sia-fb-btn';
+      bt.innerHTML = `<i class="fa-solid ${ic}"></i>`;
+      bt.onclick = () => { siaFeedback(idx, nota, fb); };
+      return bt;
+    };
+    fb.appendChild(mk(1, 'fa-thumbs-up')); fb.appendChild(mk(0, 'fa-thumbs-down'));
+    b.appendChild(fb);
+  }
   wrap.appendChild(b);
   box.appendChild(wrap);
   box.scrollTop = box.scrollHeight;
   return b;
+}
+
+const _RESP = []; // histórico de respostas para feedback
+function siaFeedback(idx, nota, el) {
+  const resp = _RESP[idx]; if (!resp) return;
+  _siaLog(nota ? 'feedback_pos' : 'feedback_neg',
+    { pergunta: resp.intencao?.pergunta || '', entendeu: resp.intencao?.tipo || resp.tipo || '', conf: resp.intencao?.confianca });
+  el.innerHTML = `<span class="text-[10px] opacity-60">${nota ? 'Obrigado — anotei que acertei.' : 'Anotado — vou revisar essa resposta.'}</span>`;
+  if (typeof toast === 'function') toast(nota ? 'Feedback registrado: acertei.' : 'Feedback registrado: errei — entra no log de melhoria.');
 }
 
 function siaSomOn() { return localStorage.getItem(LS_SOM) === '1'; }
@@ -1182,6 +1507,14 @@ async function siaEnviar() {
   if (txt) _perguntarEResponder(txt);
 }
 function siaEnviarTexto(txt) { _perguntarEResponder(txt); }
+
+/* pergunta composta: "extrato da sede em outubro e me diz quem mais dizimou"
+   → divide em sub-consultas, cada uma responde em sua bolha (contexto flui) */
+function _dividirCompostas(txt) {
+  const partes = txt.split(/\s*(?:;\s*|\s+e\s+(?:me\s+(?:diz|diga|mostra|mostre|fala|verifica|confere|analisa|compara|traz|traga)|tambem\s+(?:me\s+)?(?:diz|diga|mostra|mostre|verifica|quero)|(?:mostra|mostre|verifica|confere|analisa|analisar|compara|compare|quero(?:\s+saber)?|me\s+traz|me\s+traga))\s+)/i)
+    .map(p => p.trim()).filter(p => p.split(/\s+/).length >= 2);
+  return partes.length > 1 ? partes : [txt];
+}
 async function _perguntarEResponder(txt) {
   _fila.push(txt);
   if (_enviando) return;
@@ -1190,17 +1523,19 @@ async function _perguntarEResponder(txt) {
     const t = _fila.shift();
     _addMsg(t, true);
     const box = document.getElementById('sia-msgs');
-    const tp = document.createElement('div');
-    tp.className = 'sia-msg'; tp.innerHTML = '<div class="sia-bolha sia-typing"><i></i><i></i><i></i></div>';
-    box?.appendChild(tp); if (box) box.scrollTop = box.scrollHeight;
-    try {
-      const resp = await perguntar(t);
-      tp.remove();
-      _addMsg(resp, false);
-      if (resp.fala && siaSomOn()) _falar(resp.fala);
-    } catch (e) {
-      tp.remove();
-      _addMsg({ texto: 'Erro de conexão — verifique a internet e tente de novo.' }, false);
+    for (const parte of _dividirCompostas(t)) {
+      const tp = document.createElement('div');
+      tp.className = 'sia-msg'; tp.innerHTML = '<div class="sia-bolha sia-typing"><i></i><i></i><i></i></div>';
+      box?.appendChild(tp); if (box) box.scrollTop = box.scrollHeight;
+      try {
+        const resp = await perguntar(parte);
+        tp.remove();
+        _addMsg(resp, false);
+        if (resp.fala && siaSomOn()) _falar(resp.fala);
+      } catch (e) {
+        tp.remove();
+        _addMsg({ texto: 'Erro de conexão — verifique a internet e tente de novo.' }, false);
+      }
     }
   }
   _enviando = false;
@@ -1230,6 +1565,7 @@ window.siaEnviar = siaEnviar;
 window.siaEnviarTexto = siaEnviarTexto;
 window.siaLimparContexto = siaLimparContexto;
 window.siaAlternarSom = siaAlternarSom;
+window.siaFeedback = siaFeedback;
 window.siaBoot = siaBoot;
 window.SIA = { perguntar, autorizado: siaAutorizado, ativo: siaAtivo, nome: SIA_NOME };
 
