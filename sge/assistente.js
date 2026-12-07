@@ -561,10 +561,51 @@ async function interpretar(texto) {
     if (ui) { intencao.tipo = 'localizar_ui'; intencao.ui = ui; intencao.confianca = 0.85; }
   }
 
-  if (/\b(quantos|quantas|total de|numero de)\s+(membros|dizimistas|congregados)\b/.test(t) ||
-      /\b(membros|dizimistas)\b.*\b(tem|existem|ha|cadastrados|ativos)\b/.test(t)) {
+  /* comparação entre duas pessoas: 'quem dizimou mais, maria ou joao' */
+  const mCmp = t.match(/\b(?:dizim\w*|contribu\w*|ofert\w*|contribuiu|deu|doou)\s+(?:mais\s+|menos\s+)?[:,]?\s*([a-z]+(?:\s+[a-z]+){0,3}?)\s+(?:e|ou|vs\.?|versus)\s+([a-z]+(?:\s+[a-z]+){0,3}?)(?:\s+em\b|\s+de\b|\s+no\b|\s*$)/);
+  if (mCmp && intencao.tipo === 'total_periodo') {
+    const n1 = mCmp[1].trim(), n2 = mCmp[2].trim();
+    const ehPessoa = n => n && !_mesEstrito(n) && !Catalogo.nomes.some(([, ch]) => _normC(n) === ch) &&
+      !/^(mais|menos|quem|qual|e|ou|o|a|sede|campo|igreja|congregacao|conselho|mes|ano)$/.test(n);
+    if (ehPessoa(n1) && ehPessoa(n2)) {
+      intencao.tipo = 'compara_membros'; intencao.membro_busca = n1; intencao.membro_busca2 = n2; intencao.confianca = 0.85;
+    }
+  }
+
+  /* consultas de cadastro: rol, novos, inativos, aniversariantes, contato */
+  if (intencao.tipo === 'total_periodo') {
+    if (/\baniversari\w*\b|\bfaz(em|endo)?\s+aniversario\b|\b(niver|niversario)\b/.test(t)) {
+      intencao.tipo = 'cadastro_membros'; intencao.cad_sub = 'aniversario';
+    } else if (/\b(telefone|contato|celular|numero|zap|whatsapp|endereco|fone)\b/.test(t) &&
+        /\b(d[eo]|do|da|pelo|pela)\s+(membro|irmao|irma|irm\w+|dizimista|obreiro|[a-z]{3,})/.test(t)) {
+      intencao.tipo = 'contato_membro';
+      const mTel = t.match(/\b(?:do|da|de|pelo|pela)\s+(?:membro|irmao|irma|irm\w+|dizimista|obreiro)?\s*([a-z]+(?:\s+[a-z]+){0,4})/);
+      if (mTel) intencao.membro_busca = mTel[1].replace(/\s+(?:em|de|do|da|no|na|e)\b.*$/, '').trim();
+    } else if (/\b(membros?\s+(novos?|inativos?|desligados)|novos?\s+membros?|irmaos?\s+(novos?|inativos?)|quem\s+(entrou|saiu|chegou|foi inativado|parou de congregar)|cadastrad\w+\s+(recente|esse|neste|no|em)|inativados?)\b/.test(t)) {
+      intencao.tipo = 'cadastro_membros';
+      intencao.cad_sub = /\binativ\w*|desligad|saiu|parou de congregar/.test(t) ? 'inativos' : 'novos';
+    } else if (!/\b(dizim\w*|ofert\w*|contribu\w*|arrecad\w*)\b/.test(t) && (/\b(list\w+|mostr\w+|exib\w+|quero ver|me mostr\w+|me list\w+)\s*(de\s+|do\s+|da\s+|dos\s+|das\s+|o\s+|os\s+|a\s+|as\s+|todos\s+(os|as)\s+)?(membros?|irmaos?|congregados?)\b/.test(t) ||
+        /\b(rol|lista|lista de|relacao)\s+(de\s+|dos?\s+)?(membros?|irmaos?|congregados?)\b/.test(t) ||
+        /\btodos?\s+(os|as)\s+(membros?|irmaos?|congregados?)\b/.test(t) ||
+        /\b(quem|quais)\s+(sao|e)\s+(os\s+)?(membros?|irmaos?|congregados?)\b/.test(t))) {
+      intencao.tipo = 'cadastro_membros'; intencao.cad_sub = 'rol';
+    } else if (/\bpra\s+(onde|qual\s+congregac\w+)|\bpro\s+qual\s+(congregac\w+|lugar)|\bdestino\s+(dos?\s+)?(dizimos?|contribuic\w*|ofertas?)\b/.test(t)) {
+      /* 'o irmão X dizima pra onde?' → destinos dos lançamentos do membro */
+      intencao.destino_pessoa = true;
+      const mDest2 = t.match(/\b(?:do|da|de)\s+(?:irmao|irma|irm\w+|membro|dizimista|obreiro)?\s*([a-z]+(?:\s+[a-z]+){0,4})/)
+        || t.match(/\b(?:irmao|irma|irm\w+|membro|dizimista|obreiro)\s+([a-z]+(?:\s+[a-z]+){0,4})/);
+      if (mDest2) intencao.membro_busca = mDest2[1].replace(/\s+(?:em|de|do|da|no|na|dizim\w*|ofert\w*|contribu\w*|pra|para|pro|e)\b.*$/, '').trim();
+      if (intencao.membro_busca) intencao.tipo = 'dizimos_membro';
+    }
+  }
+
+  /* tipos já resolvidos acima (compara_membros, cadastro, contato, ações…) não podem ser sobrescritos */
+  const _tipoEspecial = ['acao', 'abrir_app', 'repete', 'cancelar', 'desambiguacao', 'localizar_ui',
+    'compara_membros', 'cadastro_membros', 'contato_membro', 'dizimos_membro'].includes(intencao.tipo);
+  if (!_tipoEspecial && (/\b(quantos|quantas|total de|numero de)\s+(membros|dizimistas|congregados)\b/.test(t) ||
+      /\b(membros|dizimistas)\b.*\b(tem|existem|ha|cadastrados|ativos)\b/.test(t))) {
     intencao.tipo = 'membros'; intencao.metrica = 'membros';
-  } else if (/\bquem (mais |menos )?(dizim\w*|contribu\w*|ofert\w*)\b/.test(t) ||
+  } else if (!_tipoEspecial && (/\bquem (mais |menos )?(dizim\w*|contribu\w*|ofert\w*)\b/.test(t) ||
       /\b(que|quais)\s+(mais|menos)\s+(dizim\w*|contribu\w*|ofert\w*)\b/.test(t) ||
       /\b(irm\w+|irmaos?|dizimistas?|membros?|obreiros?)\s+(que\s+)?(mais|menos)\s+(dizim\w*|contribu\w*|ofert\w*|fieis|assiduos?)\b/.test(t) ||
       /\brol\s+de\s+dizimistas?\b/.test(t) ||
@@ -575,33 +616,37 @@ async function interpretar(texto) {
       /\b(dizimistas?\s+)?(mais\s+fieis|mais\s+assiduos?|fidelidade\s+dos\s+dizimistas)\b/.test(t) ||
       /\b(novos?\s+dizimistas|dizimistas\s+novos)\b/.test(t) ||
       /\b(parou|pararam|deixou|deixaram)\s*(de\s+)?(dizim\w*|contribu\w*|ofert\w*)\b/.test(t) ||
-      /\bdizimistas?\s+(ausentes|inativos?|sumiram)\b/.test(t)) {
+      /\bdizimistas?\s+(ausentes|inativos?|sumiram|irregulares|inconstantes)\b/.test(t) ||
+      /\b(top\s+\d+|maiores\s+dizimistas|dizimistas\s+irregulares|de vez em quando)\b/.test(t))) {
     /* análise de PESSOAS — tem que vir antes do ranking de congregações */
     intencao.tipo = 'dizimistas_analise';
     if (/\b(parou|pararam|deixou|deixaram|ausentes|inativos?|sumiu|sumiram|esta sem|nao esta|ta sem)\b/.test(t)) intencao.diz_sub = 'ausentes';
     else if (/\b(novos?)\b/.test(t)) intencao.diz_sub = 'novos';
     else if (/\bmenos\b/.test(t)) intencao.diz_sub = 'menos';
+    else if (/\b(irregulares|inconstantes|de vez em quando|faltosos?|que faltam|nao sao fieis|nao e fiel)\b/.test(t)) intencao.diz_sub = 'irregulares';
     else intencao.diz_sub = 'fieis';
     intencao.listar_todos = /\b(todos|todas|rol|lista|listar|liste|mostra|mostre|quais)\b/.test(t);
+    const mTop = t.match(/\b(?:top|primeiros?|maiores?)\s+(\d{1,2})\b/) || t.match(/\b(\d{1,2})\s+(?:maiores|primeiros|melhores|principais)\s+(?:dizimistas|contribuintes)/);
+    if (mTop) intencao.diz_top = +mTop[1];
     intencao.metrica = 'dizimos';
-  } else if (/\b(programa\w*\s+de\s+(despesas?|gastos?|contas)|despesas?\s+fixas?|contas\s+(do|da)\s+(campo|mes)|contas\s+a\s+pagar|contas\s+(pra|para)\s+pagar|previs\w+\s+de\s+despesas?|despesas?\s+(do|da)\s+campo|despesas?\s+programadas?|extrato\s+de\s+despesas|o\s+que\s+(tenho|tem|temos)\s+(pra|para)\s+pagar|contas?\s+mensais?|como\s+(ta|esta|vai)\s+o\s+cartao)\b/.test(t) ||
-      (/\bcartao\b/.test(t) && /\b(campo|igreja|credito|debito|fatura|despesa|conta)\b/.test(t))) {
+  } else if (!_tipoEspecial && (/\b(programa\w*\s+de\s+(despesas?|gastos?|contas)|despesas?\s+fixas?|contas\s+(do|da)\s+(campo|mes)|contas\s+a\s+pagar|contas\s+(pra|para)\s+pagar|previs\w+\s+de\s+despesas?|despesas?\s+(do|da)\s+campo|despesas?\s+programadas?|extrato\s+de\s+despesas|o\s+que\s+(tenho|tem|temos)\s+(pra|para)\s+pagar|contas?\s+mensais?|como\s+(ta|esta|vai)\s+o\s+cartao)\b/.test(t) ||
+      (/\bcartao\b/.test(t) && /\b(campo|igreja|credito|debito|fatura|despesa|conta)\b/.test(t)))) {
     /* Contas do Campo — programação de despesas fixas + cartão (aba 'despesas') */
     intencao.tipo = 'despesas_fixas';
     intencao.so_cartao = /\bcartao\b/.test(t);
-  } else if (/\branking\b/.test(t) || /\bquais congregac/.test(t) ||
+  } else if (!_tipoEspecial && (/\branking\b/.test(t) || /\bquais congregac/.test(t) ||
       /\bcongregac\w*\s+(que\s+)?(mais|menos)\b/.test(t) ||
       /\b(mais|menos)\s+(ofert|dizim|arrecad|contribu)/.test(t) ||
-      /\b(maiores|menores)\s+(ofertantes|dizimistas|arrecadadoras)\b/.test(t)) {
+      /\b(maiores|menores)\s+(ofertantes|dizimistas|arrecadadoras)\b/.test(t))) {
     intencao.tipo = 'ranking';
-  } else if (/\b(compar\w*|versus|vs\b|contra|em relacao|diferenca entre)\b/.test(t) ||
+  } else if (!_tipoEspecial && (/\b(compar\w*|versus|vs\b|contra|em relacao|diferenca entre)\b/.test(t) ||
       /\b(cresceu|crescimento|variacao|variacao percentual|evoluiu|evolucao|melhorou|piorou|aumentou|diminuiu|caiu|subiu)\b/.test(t) ||
-      /\b(projecao|projetar|previsao|vai fechar|fecha o ano|fechar o ano|tendencia|ritmo)\b/.test(t)) {
+      /\b(projecao|projetar|previsao|vai fechar|fecha o ano|fechar o ano|tendencia|ritmo)\b/.test(t))) {
     intencao.tipo = 'comparativo';
     if (/\b(projecao|projetar|previsao|vai fechar|fecha o ano|fechar o ano|tendencia|ritmo)\b/.test(t)) intencao.comp_sub = 'projecao';
     else if (/\b(ano passado|ano anterior|mesmo periodo|mesma epoca)\b/.test(t)) intencao.comp_sub = 'ano_anterior';
-  } else if (/\b(extrato|consolidad\w*|resumo|prestac\w*\s*de\s*contas|relatorio)\b/.test(t) ||
-      /\b(tudo|toda)\s+(da|de|do|sobre)\b|\b(visao geral|panorama|raio ?x)\b/.test(t)) {
+  } else if (!_tipoEspecial && (/\b(extrato|consolidad\w*|resumo|prestac\w*\s*de\s*contas|relatorio)\b/.test(t) ||
+      /\b(tudo|toda)\s+(da|de|do|sobre)\b|\b(visao geral|panorama|raio ?x)\b/.test(t))) {
     /* 'tudo da sede em outubro', 'visão geral da filadélfia' → extrato completo */
     intencao.tipo = 'extrato';
   }
@@ -987,6 +1032,21 @@ async function _execDizimosMembro(intencao) {
   }
   const _mi = m => MESES.findIndex(x => _norm(x) === _norm(m));
   lancs.sort((a, b) => (+a.ano - +b.ano) || (_mi(a.mes) - _mi(b.mes)) || String(a.semana).localeCompare(String(b.semana)));
+
+  /* 'o irmão X dizima pra onde?' — resumo por congregação destino */
+  if (intencao.destino_pessoa) {
+    const porDest = {};
+    for (const r of lancs) {
+      const d = r.destino_congregacao || r.destino_conselho || mem.congregacao || '—';
+      (porDest[d] ||= { n: 0, v: 0 }); porDest[d].n++; porDest[d].v += _num(r.valor);
+    }
+    const partes = Object.entries(porDest).sort((a, b) => b[1].v - a[1].v);
+    const texto = `**${mem.nome}** lançou em ${_descPer(per)} para: ` +
+      partes.map(([d, s]) => `**${d}** (${s.n}×, ${_moeda(s.v)})`).join(' · ') + '.';
+    return { sucesso: true, tipo: 'dizimos_membro', texto,
+      fala: `${mem.nome} dizima principalmente para ${partes[0][0]}.`,
+      tabela: { colunas: ['Destino', 'Lançamentos', 'Total'], linhas: partes.map(([d, s]) => [d, s.n, _moeda(s.v)]) }, grafico: null };
+  }
   const total = lancs.reduce((s, r) => s + _num(r.valor), 0);
   /* fidelidade: em quantos meses do período ele contribuiu */
   const mesesPeriodo = _listaMeses(per);
@@ -1156,7 +1216,7 @@ async function _execDizimistasAnalise(intencao) {
       if (ym >= ini && ym <= fim && _passaSemana(per, r)) s.totalPer += _num(r.valor);
     }
   }
-  const lim = intencao.listar_todos ? 40 : 15;
+  const lim = intencao.diz_top || (intencao.listar_todos ? 40 : 15);
   let itens, colunas, linhas, titulo;
   if (sub === 'ausentes') {
     /* contribuía antes mas está há 2+ meses sem lançar (recorte: último mês com dados) */
@@ -1172,6 +1232,13 @@ async function _execDizimistasAnalise(intencao) {
     titulo = `Novos dizimistas em ${_descPer(per)} — ${escopo}`;
     colunas = ['Nome', 'Congregação', 'Desde', 'Meses', 'Total'];
     linhas = itens.map(s => [s.m.nome, s.m.congregacao || '—', descYm(s.primeiro), s.meses.size, _moeda(s.total)]);
+  } else if (sub === 'irregulares') {
+    /* contribuiu no período, mas não em todos os meses — 'de vez em quando' */
+    itens = Object.values(stats).filter(s => s.mesesPer > 0 && s.mesesPer < mesesPer)
+      .sort((a, b) => (a.mesesPer - b.mesesPer) || (b.totalPer - a.totalPer)).slice(0, lim);
+    titulo = `Dizimistas irregulares em ${_descPer(per)} — ${escopo}`;
+    colunas = ['#', 'Nome', 'Congregação', `Meses (de ${mesesPer})`, 'Total'];
+    linhas = itens.map((s, i) => [i + 1, s.m.nome, s.m.congregacao || '—', s.mesesPer, _moeda(s.totalPer)]);
   } else if (sub === 'menos') {
     itens = Object.values(stats).filter(s => s.mesesPer > 0)
       .sort((a, b) => (a.mesesPer - b.mesesPer) || (a.totalPer - b.totalPer)).slice(0, lim);
@@ -1181,7 +1248,9 @@ async function _execDizimistasAnalise(intencao) {
   } else {
     itens = Object.values(stats).filter(s => s.mesesPer > 0)
       .sort((a, b) => (b.mesesPer - a.mesesPer) || (b.totalPer - a.totalPer)).slice(0, lim);
-    titulo = intencao.listar_todos
+    titulo = intencao.diz_top
+      ? `Top ${intencao.diz_top} dizimistas em ${_descPer(per)} — ${escopo}`
+      : intencao.listar_todos
       ? `Dizimistas ${intencao.congregacao || intencao.conselho ? 'de ' + escopo : 'do campo'} em ${_descPer(per)}`
       : `Dizimistas mais fiéis em ${_descPer(per)} — ${escopo}`;
     colunas = ['#', 'Nome', 'Congregação', `Meses (de ${mesesPer})`, 'Total'];
@@ -1289,6 +1358,136 @@ async function _execDespesasFixas(intencao) {
   return { sucesso: true, tipo: 'despesas_fixas', texto,
     fala: `${rotulo} de ${nomeMes}: ${pend.length} pendente(s), ${_moeda(totPend)} a pagar.`,
     sugestoes: [...sugestaoAbrir, 'e do mês passado?', 'extrato de despesas'], tabela, grafico: null };
+}
+
+/* ---------- cadastro de pessoas: rol / novos / inativos / aniversariantes / contato ---------- */
+async function _buscarMembro(nome) {
+  const busca = _norm(nome || '');
+  const ms = (await _membrosAtivos()).filter(_membroAtivo);
+  return ms.filter(m => {
+    const n = _norm(m.nome);
+    return busca && (n.includes(busca) || busca.split(' ').every(w => n.includes(w)));
+  });
+}
+const _isoYM = d => { const s = String(d || ''); const m = s.match(/(\d{4})-(\d{2})/) || s.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  if (!m) return null; return m.length === 3 ? [+m[1], +m[2]] : [+m[3], +m[2]]; };
+const _dataCadastro = m => m.data_cadastro || m.criado_em || m.created_at || m.cadastrado_em || '';
+const _dataNasc = m => m.data_nascimento || m.nascimento || m.aniversario || '';
+const _dataBr = iso => { const s = String(iso || '').slice(0, 10); const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : (iso || '—'); };
+
+async function _execCadastroMembros(intencao) {
+  const per = intencao.periodo;
+  const sub = intencao.cad_sub || 'rol';
+  const todos = await _membrosAtivos();
+  const escopo = intencao.congregacao || intencao.conselho || 'todo o campo';
+  const noEscopo = m => _congBate(m.congregacao, intencao.congregacao) && _consBate(m.conselho, intencao.conselho);
+  const ativos = todos.filter(_membroAtivo).filter(noEscopo);
+
+  if (sub === 'rol') {
+    if (!ativos.length) return { sucesso: true, tipo: 'sem_dados', texto: `Nenhum membro ativo em ${escopo}.`, fala: 'Sem membros ativos.', tabela: null, grafico: null };
+    const nomes = ativos.map(m => m.nome).sort((a, b) => a.localeCompare(b));
+    const texto = `**${ativos.length} membros ativos em ${escopo}:**\n` + nomes.slice(0, 30).map(n => `• ${n}`).join('\n')
+      + (nomes.length > 30 ? `\n_…e mais ${nomes.length - 30}._` : '');
+    return { sucesso: true, tipo: 'cadastro_membros', texto,
+      fala: `${ativos.length} membros ativos em ${escopo}.`,
+      tabela: { colunas: ['Nome', 'Congregação', 'Telefone'], linhas: nomes.map(n => { const m = ativos.find(x => x.nome === n); return [n, m.congregacao || '—', m.telefone || '—']; }) }, grafico: null };
+  }
+
+  if (sub === 'inativos') {
+    const inativos = todos.filter(m => !_membroAtivo(m)).filter(noEscopo);
+    if (!inativos.length) return { sucesso: true, tipo: 'sem_dados', texto: `Nenhum membro inativo/desligado em ${escopo}.`, fala: 'Ninguém inativo.', tabela: null, grafico: null };
+    const texto = `**${inativos.length} membros inativos em ${escopo}:**\n` +
+      inativos.slice(0, 30).map(m => `• **${m.nome}**${m.data_inativacao ? ' — inativado ' + _dataBr(m.data_inativacao) : ''}`).join('\n');
+    return { sucesso: true, tipo: 'cadastro_membros', texto, fala: `${inativos.length} membros inativos.`,
+      tabela: { colunas: ['Nome', 'Congregação', 'Inativado em'], linhas: inativos.map(m => [m.nome, m.congregacao || '—', _dataBr(m.data_inativacao)]) }, grafico: null };
+  }
+
+  if (sub === 'novos') {
+    const comData = ativos.map(m => ({ m, ym: _isoYM(_dataCadastro(m)) })).filter(x => x.ym);
+    if (!comData.length) {
+      return { sucesso: true, tipo: 'sem_dados',
+        texto: `O cadastro dos membros não registra a data de entrada — não dá pra listar "novos" por cadastro. Mas consigo mostrar **novos dizimistas** (quem começou a contribuir no período). Quer?`,
+        fala: 'Sem data de cadastro no sistema.', sugestoes: ['novos dizimistas em 2026'], tabela: null, grafico: null };
+    }
+    const ini = per.ano_ini * 12 + per.mes_ini, fim = per.ano_fim * 12 + per.mes_fim;
+    const novos = comData.filter(x => x.ym[0] * 12 + x.ym[1] >= ini && x.ym[0] * 12 + x.ym[1] <= fim)
+      .sort((a, b) => (b.ym[0] * 12 + b.ym[1]) - (a.ym[0] * 12 + a.ym[1]));
+    if (!novos.length) return { sucesso: true, tipo: 'sem_dados', texto: `Nenhum membro novo cadastrado em ${_descPer(per)} — ${escopo}.`, fala: 'Sem novos cadastros no período.', tabela: null, grafico: null };
+    const texto = `**${novos.length} membros novos em ${_descPer(per)} — ${escopo}:**\n` +
+      novos.slice(0, 30).map(x => `• **${x.m.nome}** — cadastrado ${_dataBr(_dataCadastro(x.m))}`).join('\n');
+    return { sucesso: true, tipo: 'cadastro_membros', texto, fala: `${novos.length} novos membros.`,
+      tabela: { colunas: ['Nome', 'Congregação', 'Cadastrado em'], linhas: novos.map(x => [x.m.nome, x.m.congregacao || '—', _dataBr(_dataCadastro(x.m))]) }, grafico: null };
+  }
+
+  if (sub === 'aniversario') {
+    const comNasc = ativos.map(m => ({ m, ym: _isoYM(_dataNasc(m)) })).filter(x => x.ym);
+    if (!comNasc.length) {
+      return { sucesso: true, tipo: 'sem_dados',
+        texto: `O cadastro dos membros não tem **data de nascimento** — não consigo listar aniversariantes. Isso se cadastra no Rol de Dizimistas.`,
+        fala: 'Sem data de nascimento no cadastro.', tabela: null, grafico: null };
+    }
+    const mesesPer = new Set(_listaMeses(per).map(([, m]) => m));
+    const anivers = comNasc.filter(x => mesesPer.has(x.ym[1])).sort((a, b) => a.ym[1] - b.ym[1]);
+    if (!anivers.length) return { sucesso: true, tipo: 'sem_dados', texto: `Nenhum aniversariante em ${_descPer(per)} — ${escopo}.`, fala: 'Sem aniversariantes.', tabela: null, grafico: null };
+    const texto = `**Aniversariantes em ${_descPer(per)} — ${escopo}:**\n` +
+      anivers.map(x => `• **${x.m.nome}** — ${_dataBr(_dataNasc(x.m)).slice(0, 5)}`).join('\n');
+    return { sucesso: true, tipo: 'cadastro_membros', texto, fala: `${anivers.length} aniversariantes.`,
+      tabela: { colunas: ['Nome', 'Congregação', 'Nascimento'], linhas: anivers.map(x => [x.m.nome, x.m.congregacao || '—', _dataBr(_dataNasc(x.m))]) }, grafico: null };
+  }
+}
+
+/* 'telefone do irmão X' — dados do cadastro */
+async function _execContatoMembro(intencao) {
+  const candidatos = await _buscarMembro(intencao.membro_busca);
+  if (!candidatos.length) return { sucesso: true, tipo: 'sem_dados', texto: `Não encontrei membro parecido com "${intencao.membro_busca}".`, fala: 'Membro não encontrado.', tabela: null, grafico: null };
+  if (candidatos.length > 1) {
+    const lista = candidatos.slice(0, 12).map(m => `telefone de ${m.nome}`);
+    return { sucesso: true, tipo: 'desambiguacao', texto: `Encontrei **${candidatos.length}** membros parecidos. Qual deles?`,
+      fala: `Encontrei ${candidatos.length} membros.`, sugestoes: lista, tabela: null, grafico: null };
+  }
+  const m = candidatos[0];
+  const tel = m.telefone || '';
+  const texto = `**${m.nome}** — ${m.congregacao || '—'} (${m.conselho || '—'}).` +
+    (tel ? ` Telefone: **${tel}**` : ' _Sem telefone cadastrado._');
+  return { sucesso: true, tipo: 'cadastro_membros', texto, fala: tel ? `${m.nome}, telefone ${tel}.` : `${m.nome} não tem telefone cadastrado.`, tabela: null, grafico: null };
+}
+
+/* 'quem dizimou mais, maria ou joao?' */
+async function _execComparaMembros(intencao) {
+  const per = intencao.periodo;
+  const ini = per.ano_ini * 12 + per.mes_ini, fim = per.ano_fim * 12 + per.mes_fim;
+  const _mi = m => MESES.findIndex(x => _norm(x) === _norm(m));
+  const totais = async nome => {
+    const cand = await _buscarMembro(nome);
+    if (!cand.length) return { erro: `Não encontrei "${nome}".` };
+    if (cand.length > 1) return { cand };
+    const mem = cand[0], id = String(mem.id ?? '').replace(/\D/g, '');
+    let total = 0, n = 0;
+    const anos = new Set(); for (const [a] of _listaMeses(per)) anos.add(a);
+    for (const a of anos) for (const r of await _lancamentosAno(a)) {
+      if (String(r.id ?? '').replace(/\D/g, '') !== id) continue;
+      const mi = _mi(r.mes); if (!mi) continue;
+      const ym = (+r.ano || a) * 12 + mi;
+      if (ym >= ini && ym <= fim && _passaSemana(per, r)) { total += _num(r.valor); n++; }
+    }
+    return { mem, total, n };
+  };
+  const A = await totais(intencao.membro_busca), B = await totais(intencao.membro_busca2);
+  for (const [X, nome] of [[A, intencao.membro_busca], [B, intencao.membro_busca2]]) {
+    if (X.cand) return { sucesso: true, tipo: 'desambiguacao',
+      texto: `Encontrei **${X.cand.length}** membros parecidos com "${nome}". Qual deles?`,
+      fala: 'Ambíguo.', sugestoes: X.cand.slice(0, 10).map(m => `dízimos de ${m.nome}`), tabela: null, grafico: null };
+    if (X.erro) return { sucesso: true, tipo: 'sem_dados', texto: X.erro, fala: X.erro, tabela: null, grafico: null };
+  }
+  const [a, b] = [A, B].sort((x, y) => y.total - x.total);
+  const dif = a.total - b.total;
+  const pct = b.total > 0 ? ` (+${Math.round(dif / b.total * 100)}%)` : '';
+  const texto = `**${a.mem.nome}**: ${_moeda(a.total)} (${a.n} lançamento${a.n === 1 ? '' : 's'}) · **${b.mem.nome}**: ${_moeda(b.total)} (${b.n}) — em ${_descPer(per)}. ` +
+    (a.total === b.total ? 'Empatados.' : `**${a.mem.nome.split(' ')[0]}** dizimou mais${pct} — ${_moeda(dif)} de diferença.`);
+  return { sucesso: true, tipo: 'compara_membros', texto,
+    fala: a.total === b.total ? 'Empatados.' : `${a.mem.nome} dizimou mais.`,
+    tabela: { colunas: ['Nome', 'Lançamentos', 'Total'], linhas: [[a.mem.nome, a.n, _moeda(a.total)], [b.mem.nome, b.n, _moeda(b.total)]] },
+    grafico: { tipo: 'barra', titulo: 'Comparação de dízimos', labels: [a.mem.nome.split(' ')[0], b.mem.nome.split(' ')[0]], datasets: [{ label: 'Total', dados: [a.total, b.total] }] } };
 }
 
 const _plain = s => String(s || '').replace(/\*\*/g, '').replace(/_/g, '');
@@ -1436,8 +1635,11 @@ function _mesclarContexto(intencao, ctx) {
   const slots = ['metrica', 'congregacao', 'conselho'];
   if (tf === 'dizimos_membro') slots.push('membro_busca');
   if (tf === 'total_periodo') slots.push('conta');
-  if (tf === 'dizimistas_analise') slots.push('diz_sub');
+  if (tf === 'dizimistas_analise') slots.push('diz_sub', 'diz_top', 'listar_todos');
   if (tf === 'comparativo') slots.push('comp_sub');
+  if (tf === 'cadastro_membros') slots.push('cad_sub');
+  if (tf === 'compara_membros') slots.push('membro_busca', 'membro_busca2');
+  if (tf === 'dizimos_membro' || tf === 'contato_membro') slots.push('membro_busca');
   for (const s of slots) if (!intencao[s] && ctx[s]) intencao[s] = ctx[s];
   if ((!intencao.periodo || intencao.periodo.implicito) && ctx.periodo) intencao.periodo = ctx.periodo;
   intencao.herdado = true;
@@ -1460,7 +1662,7 @@ async function perguntar(texto) {
   const ehCont = RE_CONTINUACAO.test(t) || t.split(' ').length <= 3;
   const achouAlgo = !!(intencao.metrica || intencao.congregacao || intencao.conselho || intencao.conta ||
     intencao.membro_busca || (intencao.periodo && !intencao.periodo.implicito) ||
-    ['ranking', 'extrato', 'membros', 'comparativo', 'dizimistas_analise', 'despesas_fixas'].includes(intencao.tipo));
+    ['ranking', 'extrato', 'membros', 'comparativo', 'dizimistas_analise', 'despesas_fixas', 'cadastro_membros'].includes(intencao.tipo));
   if (SIA_CTX.ultimo && achouAlgo && ehCont && !['saudacao', 'vazio'].includes(intencao.tipo)) {
     intencao = _mesclarContexto(intencao, SIA_CTX.ultimo);
   }
@@ -1488,6 +1690,9 @@ async function perguntar(texto) {
     else if (intencao.tipo === 'comparativo') resposta = await _execComparativo(intencao);
     else if (intencao.tipo === 'despesas_fixas') resposta = await _execDespesasFixas(intencao);
     else if (intencao.tipo === 'localizar_ui') resposta = _execLocalizarUI(intencao.ui);
+    else if (intencao.tipo === 'cadastro_membros') resposta = await _execCadastroMembros(intencao);
+    else if (intencao.tipo === 'contato_membro') resposta = await _execContatoMembro(intencao);
+    else if (intencao.tipo === 'compara_membros') resposta = await _execComparaMembros(intencao);
     else resposta = await _execTotalPeriodo(intencao);
   } catch (e) {
     resposta = { sucesso: false, tipo: 'erro', texto: 'Deu erro ao consultar os dados — tenta de novo.', fala: 'Erro na consulta.', tabela: null, grafico: null };
@@ -1513,7 +1718,9 @@ async function perguntar(texto) {
     SIA_CTX.ultima_resp = resposta;
     SIA_CTX.ultimo = { tipo: intencao.tipo, metrica: intencao.metrica, congregacao: intencao.congregacao,
       conselho: intencao.conselho, membro_busca: intencao.membro_busca, conta: intencao.conta,
-      periodo: intencao.periodo, comp_sub: intencao.comp_sub, diz_sub: intencao.diz_sub };
+      periodo: intencao.periodo, comp_sub: intencao.comp_sub, diz_sub: intencao.diz_sub,
+      cad_sub: intencao.cad_sub, diz_top: intencao.diz_top, listar_todos: intencao.listar_todos,
+      membro_busca2: intencao.membro_busca2, destino_pessoa: intencao.destino_pessoa };
   }
 
   const naoRec = intencao.congregacao_nao_reconhecida;
