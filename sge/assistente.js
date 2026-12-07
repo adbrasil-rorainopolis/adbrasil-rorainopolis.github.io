@@ -264,6 +264,102 @@ const ROTULO_M = { ofertas: 'ofertas', dizimos: 'dízimos', despesas: 'despesas'
 const CONSELHOS = ['Assembleia Geral', 'Conselho 1', 'Conselho 2', 'Conselho 3', 'Conselho 4', 'Conselho 5'];
 const ALIAS_CONG = { sede: 'Sede', 'sede central': 'Sede', set: 'Sede', sete: 'Sede', cedi: 'Sede', assembleia: 'Assembleia Geral', 'assembleia geral': 'Assembleia Geral', obreiros: 'Obreiros', filadelfia: 'Filadélfia' };
 
+/* ---------- MAPA_UI — dicionário do app ----------
+   Toda tela, aba, relatório e configuração visível no front-end, com os
+   nomes que uma pessoa usaria pra falar dela. Serve pra:
+   (a) deep-link com aba ('abre o cartão do campo' → Financeiro > Contas do Campo)
+   (b) localizar ('onde fica o livro de dizimistas?')
+   (c) fallback: não entendeu a pergunta, mas entendeu ONDE você quer ir  */
+const MAPA_UI = [
+  /* --- módulos --- */
+  { mod: 'dashboard', nome: 'Panorama Geral', desc: 'tela inicial — versículo, saudação e resumos do seu perfil',
+    chaves: ['panorama', 'panorama geral', 'inicio', 'tela inicial', 'home', 'versiculo', 'versiculo do momento', 'resumo do campo', 'cartao de congregacoes', 'tela principal'] },
+  { mod: 'gestao', nome: 'Gestão Unificada', desc: 'cruzamentos, análise do mês e relatórios gerenciais',
+    chaves: ['gestao', 'gestao unificada', 'inteligencia financeira', 'gestao financeira'] },
+  { mod: 'financeiro', nome: 'Financeiro & Tesouraria', desc: 'caixa, movimento e prestação de contas',
+    chaves: ['financeiro', 'tesouraria', 'caixa da igreja', 'modulo financeiro'] },
+  { mod: 'dizimistas', nome: 'Dizimistas (módulo)', desc: 'rol, frequência, lançamentos e livro de dizimistas',
+    chaves: ['modulo de dizimistas', 'modulo dizimistas', 'area de dizimistas', 'tela de dizimistas'] },
+  { mod: 'secretaria', nome: 'Secretaria & Espiritual', desc: 'relatório espiritual do campo',
+    chaves: ['secretaria', 'relatorio espiritual', 'espiritual', 'batismo', 'batismos', 'batizados', 'relatorio de batismo', 'novos convertidos', 'alunos ebd'] },
+  { mod: 'missoes', nome: 'Missões', desc: 'hub de missões e pontos de pregação',
+    chaves: ['missoes', 'hub de missoes', 'missionario', 'missionarios', 'pontos de pregacao', 'ponto de pregacao', 'evangelismo', 'evangelizacao'] },
+  { mod: 'contabil', nome: 'Módulo Contábil', desc: 'demonstrativos e DRE — administradores',
+    chaves: ['contabil', 'contabilidade', 'dre', 'balanco', 'demonstrativo', 'demonstracao do resultado', 'livro caixa', 'razao contabil'] },
+  { mod: 'acessos', nome: 'Acessos & Permissões', desc: 'usuários, permissões e dispositivos autorizados',
+    chaves: ['acessos', 'permissoes', 'gestao de usuarios', 'usuarios do sistema', 'lista de usuarios', 'dispositivos autorizados', 'aparelhos conectados', 'controle de acesso', 'matriz de permissoes'] },
+  { mod: 'comunidade', nome: 'Comunidade', desc: 'mural e avisos da comunidade',
+    chaves: ['comunidade', 'mural', 'avisos', 'postagens', 'feed'] },
+  { mod: 'membro_financeiro', nome: 'Meu Financeiro (Portal do Membro)', desc: 'contribuições pessoais do membro logado',
+    chaves: ['meu financeiro', 'minhas contribuicoes', 'meus dizimos', 'portal do membro', 'modo membro', 'minhas ofertas'] },
+  { mod: 'membro_estudos', nome: 'Estudos (Portal do Membro)', chaves: ['estudos', 'licoes ebd', 'licao', 'licoes', 'estudo biblico'], desc: 'lições e estudos do membro' },
+  /* --- financeiro: abas (finAba) --- */
+  { mod: 'financeiro', aba: 'relatorio', nome: 'Envio de Caixa', desc: 'fechamento e envio do relatório semanal da congregação',
+    chaves: ['envio de caixa', 'relatorio de caixa', 'enviar relatorio', 'fechamento semanal', 'prestacao semanal', 'novo relatorio', 'relatorio semanal', 'prestacao de contas semanal'] },
+  { mod: 'financeiro', aba: 'prestacao', nome: 'Conferência de Caixa', desc: 'recebimento central — confere o que cada congregação enviou',
+    chaves: ['conferencia de caixa', 'conferencia', 'recebimento de caixa', 'conferir caixa', 'recebidos das congregacoes', 'recebimento central'] },
+  { mod: 'financeiro', aba: 'movfin', nome: 'Movimento do Campo', desc: 'grade semanal por congregação',
+    chaves: ['movimento do campo', 'grade semanal', 'grade de movimento', 'movimento por congregacao', 'movimento semanal'] },
+  { mod: 'financeiro', aba: 'despesas', nome: 'Contas do Campo', desc: 'contas a pagar, cartão, combustível e extrato de despesas',
+    chaves: ['contas do campo', 'despesas do campo', 'despesa do campo', 'contas a pagar', 'programacao de despesas', 'programacao de gastos', 'despesas programadas', 'despesas fixas', 'cartao do campo', 'cartao de credito do campo', 'cartao de credito', 'extrato de despesas', 'contas mensais', 'contas fixas', 'contas para pagar', 'previsao de despesas'] },
+  { mod: 'financeiro', aba: 'prebenda', nome: 'Prebenda Pastoral', desc: 'prebendas dos pastores — acesso restrito',
+    chaves: ['prebenda', 'prebenda pastoral', 'salario do pastor', 'prebendas', 'sustento pastoral'] },
+  { mod: 'financeiro', aba: 'orcamentos', nome: 'Eventos Diversos', desc: 'orçamentos e eventos do campo com receitas e despesas próprias',
+    chaves: ['eventos diversos', 'orcamentos', 'orcamento', 'festividade', 'festividades', 'evento', 'eventos', 'orcamento de evento'] },
+  { mod: 'financeiro', aba: 'prestconv', nome: 'Prestação Convencional', desc: 'convencional, missões, S.O.S e auxílio + recibo',
+    chaves: ['prestacao convencional', 'convencional', 'prestacao de convencao', 'recibo de convencao', 'sos auxilio', 'repasse convencional'] },
+  /* --- dizimistas: abas (finAba, módulo dizimistas) --- */
+  { mod: 'dizimistas', aba: 'rol', nome: 'Rol de Dizimistas', desc: 'cadastro dos irmãos — conselho, congregação, telefone e espelho de contribuições',
+    chaves: ['rol de dizimistas', 'rol', 'cadastro de dizimistas', 'cadastro de irmaos', 'cadastro de membros', 'editar membro', 'telefone do membro', 'espelho de contribuicoes', 'historico de congregacoes', 'ficha do membro'] },
+  { mod: 'dizimistas', aba: 'frequencia', nome: 'Frequência', desc: 'assiduidade — Fiel, Irregular, Novo, Ausente, Nunca contribuiu',
+    chaves: ['frequencia', 'assiduidade', 'classificacao de dizimistas', 'fieis e ausentes', 'frequencia dos irmaos', 'frequencia de dizimistas'] },
+  { mod: 'dizimistas', aba: 'analise', nome: 'Análise por Congregação', desc: 'fotografia dos dizimistas por congregação — mensal ou anual',
+    chaves: ['analise por congregacao', 'analise de dizimistas', 'fotografia de dizimistas', 'dizimistas por congregacao'] },
+  { mod: 'dizimistas', aba: 'semanal', nome: 'Lançamentos Semanais', desc: 'dízimos e ofertas por irmão e semana — a grade de lançamento',
+    chaves: ['lancamentos semanais', 'grade de lancamentos', 'lancar dizimo', 'lanco dizimo', 'lancar um dizimo', 'cadastrar dizimo', 'grade de dizimos', 'lancar oferta', 'lanco oferta', 'lancar oferta', 'fazer lancamento', 'faco lancamento', 'lancar lancamento', 'onde lanco', 'semanal', 'lancamento semanal', 'grade semanal de dizimos'] },
+  { mod: 'dizimistas', aba: 'mapa', nome: 'Mapa de Arrecadação', desc: 'dízimos por congregação e semana (PIX × espécie)',
+    chaves: ['mapa de arrecadacao', 'mapa de dizimos', 'arrecadacao por congregacao', 'pix especie por congregacao'] },
+  { mod: 'dizimistas', aba: 'livro', nome: 'Livro de Dizimistas', desc: 'documento oficial mensal/anual exportável em PDF',
+    chaves: ['livro de dizimistas', 'livro oficial', 'livro dourado', 'livro de dizimo', 'livro mensal', 'livro anual'] },
+  /* --- gestão: abas (gestaoAba) --- */
+  { mod: 'gestao', aba: 'mensal', nome: 'Análise do Mês', desc: 'radiografia de um mês — totais por conta e rankings',
+    chaves: ['analise do mes', 'radiografia do mes', 'resumo do mes', 'mes em detalhe'] },
+  { mod: 'gestao', aba: 'cruzamento', nome: 'Cruzamentos & Gráficos', desc: 'gráficos cruzando período, conselho, congregação e contas',
+    chaves: ['cruzamento', 'cruzamentos', 'comparativos graficos', 'grafico gerencial', 'comparativo anual', 'evolucao no tempo'] },
+  { mod: 'gestao', aba: 'relatorios', nome: 'Relatórios Gerenciais', desc: 'documentos oficiais em PDF do período',
+    chaves: ['relatorios gerenciais', 'relatorio gerencial', 'apresentacao executiva', 'relatorios oficiais', 'pdf gerencial'] },
+  { mod: 'gestao', aba: 'estudo', nome: 'Estudo Financeiro', desc: 'estudo e projeções do campo',
+    chaves: ['estudo financeiro', 'estudo do campo'] },
+  { mod: 'gestao', aba: 'fluxo', nome: 'Fluxo de Caixa', desc: 'fluxo de caixa do campo',
+    chaves: ['fluxo de caixa', 'fluxo', 'fluxo financeiro'] },
+  { mod: 'gestao', aba: 'usuarios', nome: 'Usuários do Sistema', desc: 'usuários e permissões',
+    chaves: ['usuarios gestao', 'lista de usuarios do sistema'] },
+  { mod: 'gestao', aba: 'dispositivos', nome: 'Dispositivos', desc: 'aparelhos autorizados no sistema',
+    chaves: ['dispositivos gestao', 'aparelhos autorizados'] },
+  /* --- especiais (fora de mudarVisao) --- */
+  { mod: '_perfil', nome: 'Meu Perfil', desc: 'dados da conta e senha',
+    chaves: ['meu perfil', 'perfil', 'minha conta', 'meus dados', 'trocar senha', 'mudar senha', 'alterar senha', 'minha senha'] },
+  { mod: '_tema', nome: 'Tema & Aparência', desc: 'cores, fundo e aparência do app',
+    chaves: ['tema', 'aparencia', 'modo escuro', 'modo claro', 'cor do app', 'fundo da tela', 'personalizar', 'mudar tema'] },
+  { mod: '_ajuda', nome: 'Central de Ajuda', desc: 'o "Como usar" de cada tela',
+    chaves: ['ajuda', 'central de ajuda', 'como usar', 'tutorial', 'como funciona o app', 'socorro'] },
+];
+
+const _normChave = k => _norm(k);
+function _buscarUI(t) {
+  /* retorna a entrada do mapa cuja chave mais longa casa com a frase */
+  let best = null, bl = 0;
+  for (const e of MAPA_UI) {
+    for (const k of e.chaves) {
+      const kk = _normChave(k);
+      if (kk.length < 3 || kk.length <= bl) continue;
+      if (new RegExp('\\b' + kk.replace(/\s+/g, '\\s+') + '\\b').test(t)) { best = e; bl = kk.length; }
+    }
+  }
+  return best;
+}
+const _nomeModulo = mod => ({ dashboard: 'Panorama Geral', gestao: 'Gestão Unificada', financeiro: 'Financeiro & Tesouraria', dizimistas: 'Dizimistas', secretaria: 'Secretaria & Espiritual', missoes: 'Missões', contabil: 'Módulo Contábil', acessos: 'Acessos', comunidade: 'Comunidade', membro_financeiro: 'Portal do Membro', membro_estudos: 'Portal do Membro', _perfil: 'o menu ⚙', _tema: 'o menu ⚙', _ajuda: 'o menu ⚙' }[mod] || mod);
+
 const Catalogo = {
   nomes: [], porChave: {}, ok: false,
   registrar(nome) {
@@ -454,6 +550,15 @@ async function interpretar(texto) {
       dizimistas: 'dizimistas', secretaria: 'secretaria', missoes: 'missoes', contabil: 'contabil', membros: 'dizimistas', caixa: 'financeiro' };
     const mod = TELAS[_norm(mAbrir[1])];
     if (mod) { intencao.tipo = 'acao'; intencao.acao = 'abrir'; intencao.tela = mod; intencao.confianca = 0.95; return intencao; }
+    /* não é módulo — pode ser uma ABA ou tela do dicionário: 'abre o livro de dizimistas' */
+    const ui = _buscarUI(t);
+    if (ui) { intencao.tipo = 'acao'; intencao.acao = 'abrir'; intencao.tela = ui; intencao.confianca = 0.9; return intencao; }
+  }
+
+  /* 'onde fica/está/acho/encontro', 'onde eu lanço', 'como chego', 'cadê' → localizar no mapa */
+  if (/\b(onde\s+(?:eu|que|se|a gente)\s*[a-z]+|onde\s+(fica|esta|e|acho|encontro|vejo|mexe|lanc\w*|registr\w*|coloco|insiro|pago|envio|cadastr\w*|configur\w*|edit\w*|consult\w*|confiro)|como\s+(chego|vou|acesso|fac[oa]?\s+pra|abro)|cade|me diz onde|em que (tela|aba|menu|lugar))\b/.test(t)) {
+    const ui = _buscarUI(t);
+    if (ui) { intencao.tipo = 'localizar_ui'; intencao.ui = ui; intencao.confianca = 0.85; }
   }
 
   if (/\b(quantos|quantas|total de|numero de)\s+(membros|dizimistas|congregados)\b/.test(t) ||
@@ -479,6 +584,11 @@ async function interpretar(texto) {
     else intencao.diz_sub = 'fieis';
     intencao.listar_todos = /\b(todos|todas|rol|lista|listar|liste|mostra|mostre|quais)\b/.test(t);
     intencao.metrica = 'dizimos';
+  } else if (/\b(programa\w*\s+de\s+(despesas?|gastos?|contas)|despesas?\s+fixas?|contas\s+(do|da)\s+(campo|mes)|contas\s+a\s+pagar|contas\s+(pra|para)\s+pagar|previs\w+\s+de\s+despesas?|despesas?\s+(do|da)\s+campo|despesas?\s+programadas?|extrato\s+de\s+despesas|o\s+que\s+(tenho|tem|temos)\s+(pra|para)\s+pagar|contas?\s+mensais?|como\s+(ta|esta|vai)\s+o\s+cartao)\b/.test(t) ||
+      (/\bcartao\b/.test(t) && /\b(campo|igreja|credito|debito|fatura|despesa|conta)\b/.test(t))) {
+    /* Contas do Campo — programação de despesas fixas + cartão (aba 'despesas') */
+    intencao.tipo = 'despesas_fixas';
+    intencao.so_cartao = /\bcartao\b/.test(t);
   } else if (/\branking\b/.test(t) || /\bquais congregac/.test(t) ||
       /\bcongregac\w*\s+(que\s+)?(mais|menos)\b/.test(t) ||
       /\b(mais|menos)\s+(ofert|dizim|arrecad|contribu)/.test(t) ||
@@ -573,6 +683,12 @@ async function interpretar(texto) {
   intencao.confianca = Math.round(Math.min(score, 0.99) * 100) / 100;
 
   if (intencao.metrica === null && intencao.tipo === 'total_periodo') intencao.tipo = 'indefinido';
+
+  /* último recurso antes do 'não entendi': a frase cita algum lugar do app? */
+  if (intencao.tipo === 'indefinido' && !intencao.ui) {
+    const ui = _buscarUI(t);
+    if (ui) { intencao.tipo = 'localizar_ui'; intencao.ui = ui; }
+  }
   return intencao;
 }
 
@@ -1099,13 +1215,80 @@ function _siaLog(tipo, dados) {
 }
 
 function _execAbrir(intencao) {
-  const mod = intencao.tela || 'dashboard';
+  const t = intencao.tela;
+  const entrada = (t && typeof t === 'object') ? t : null;
+  const mod = entrada ? entrada.mod : (t || 'dashboard');
+  const nome = entrada ? entrada.nome : mod;
   setTimeout(() => {
     try { siaFechar(); } catch (e) {}
-    try { mudarVisao(mod); } catch (e) {}
-    if (typeof toast === 'function') toast(`Abrindo ${mod}…`);
+    try {
+      if (mod === '_perfil') abrirMeuPerfil();
+      else if (mod === '_tema') abrirModalTema();
+      else if (mod === '_ajuda') (typeof ajudaAbrir === 'function' ? ajudaAbrir('dashboard') : toast('Ajuda disponível no botão ? de cada tela.'));
+      else mudarVisao(mod);
+    } catch (e) {}
+    /* aba dentro do módulo — finAba cobre financeiro E dizimistas; gestaoAba cobre gestão */
+    if (entrada?.aba) setTimeout(() => {
+      try {
+        if (mod === 'gestao' && typeof gestaoAba === 'function') gestaoAba(entrada.aba);
+        else if (typeof finAba === 'function') finAba(entrada.aba);
+      } catch (e) {}
+    }, 450);
+    if (typeof toast === 'function') toast(`Abrindo ${nome}…`);
   }, 900);
-  return { sucesso: true, tipo: 'acao', texto: `Abrindo **${mod}** pra você.`, fala: `Abrindo ${mod}.`, tabela: null, grafico: null };
+  const onde = entrada?.aba ? `**${_nomeModulo(mod)}** → **${entrada.nome}**` : `**${nome}**`;
+  return { sucesso: true, tipo: 'acao', texto: `Abrindo ${onde} pra você.`, fala: `Abrindo ${nome}.`, tabela: null, grafico: null };
+}
+
+/* 'onde fica X?' — aponta o caminho no app e oferece abrir */
+function _execLocalizarUI(e) {
+  const onde = e.aba ? `**${_nomeModulo(e.mod)}** → **${e.nome}**` : `**${e.nome}**`;
+  return { sucesso: true, tipo: 'localizar',
+    texto: `${e.nome} fica em ${onde} — ${e.desc}. Quer que eu abra?`,
+    fala: `${e.nome} fica em ${_nomeModulo(e.mod)}.`,
+    sugestoes: [`abre ${e.chaves[0]}`], tabela: null, grafico: null };
+}
+
+/* Contas do Campo — programação de despesas fixas + cartão (dados reais) */
+const _ehCartaoDesp = d => /cartao/i.test(d.forma || '') || /cart/i.test(d.categoria || '');
+const _vencBr = v => { const m = String(v || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}` : (v || '—'); };
+async function _execDespesasFixas(intencao) {
+  const per = intencao.periodo;
+  const a = per.ano_fim, m = per.mes_fim; /* a programação é por mês — usa o último do período */
+  let ds = [];
+  try {
+    const r = await api('listar_despesas_fixas', { ano: String(a), mes: MESES[m - 1] }, _tk());
+    ds = r?.ok ? (r.despesas || []) : [];
+  } catch (e) { ds = []; }
+  const ui = _buscarUI('contas do campo');
+  const sugestaoAbrir = ui ? [`abre ${ui.chaves[0]}`] : [];
+  if (intencao.so_cartao) ds = ds.filter(_ehCartaoDesp);
+  const nomeMes = `${MESES[m - 1]}/${a}`;
+  if (!ds.length) {
+    return { sucesso: true, tipo: 'sem_dados',
+      texto: `Não há ${intencao.so_cartao ? 'lançamentos de cartão' : 'despesas programadas'} em **${nomeMes}**. Isso se configura em **Financeiro → Contas do Campo**. Quer que eu abra?`,
+      fala: 'Nada programado nesse mês.', sugestoes: sugestaoAbrir, tabela: null, grafico: null };
+  }
+  const hojeD = new Date(); hojeD.setHours(0, 0, 0, 0);
+  const vencida = d => !d.pago_em && d.vencimento && new Date(String(d.vencimento).slice(0, 10) + 'T00:00:00') < hojeD;
+  const pagas = ds.filter(d => d.pago_em), pend = ds.filter(d => !d.pago_em);
+  const tot = ds.reduce((s, d) => s + _num(d.valor_previsto), 0);
+  const totPago = pagas.reduce((s, d) => s + _num(d.valor_previsto), 0);
+  const totPend = pend.reduce((s, d) => s + _num(d.valor_previsto), 0);
+  const vencidas = pend.filter(vencida);
+  /* ordenação igual à tela: pendentes por vencimento, pagas por último */
+  const ord = d => (d.pago_em ? 1e12 : 0) + (() => { const mm = String(d.vencimento || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})/); return mm ? +(mm[1] + mm[2] + mm[3]) : 99991231; })();
+  ds = [...ds].sort((x, y) => ord(x) - ord(y));
+  const rotulo = intencao.so_cartao ? 'Cartão do campo' : 'Programação de despesas';
+  let texto = `**${rotulo} — ${nomeMes}:** ${ds.length} lançamento(s), previsto **${_moeda(tot)}**.`
+    + ` Pagas: ${pagas.length} (${_moeda(totPago)}) · Pendentes: ${pend.length} (${_moeda(totPend)})`
+    + (vencidas.length ? ` — **${vencidas.length} vencida(s)!**` : '') + '.';
+  const tabela = { colunas: ['Descrição', 'Vencimento', 'Previsto', 'Status'],
+    linhas: ds.map(d => [d.descricao || '—', _vencBr(d.vencimento), _moeda(d.valor_previsto),
+      d.pago_em ? '✔ paga' : (vencida(d) ? '⚠ vencida' : 'pendente')]) };
+  return { sucesso: true, tipo: 'despesas_fixas', texto,
+    fala: `${rotulo} de ${nomeMes}: ${pend.length} pendente(s), ${_moeda(totPend)} a pagar.`,
+    sugestoes: [...sugestaoAbrir, 'e do mês passado?', 'extrato de despesas'], tabela, grafico: null };
 }
 
 const _plain = s => String(s || '').replace(/\*\*/g, '').replace(/_/g, '');
@@ -1277,7 +1460,7 @@ async function perguntar(texto) {
   const ehCont = RE_CONTINUACAO.test(t) || t.split(' ').length <= 3;
   const achouAlgo = !!(intencao.metrica || intencao.congregacao || intencao.conselho || intencao.conta ||
     intencao.membro_busca || (intencao.periodo && !intencao.periodo.implicito) ||
-    ['ranking', 'extrato', 'membros', 'comparativo', 'dizimistas_analise'].includes(intencao.tipo));
+    ['ranking', 'extrato', 'membros', 'comparativo', 'dizimistas_analise', 'despesas_fixas'].includes(intencao.tipo));
   if (SIA_CTX.ultimo && achouAlgo && ehCont && !['saudacao', 'vazio'].includes(intencao.tipo)) {
     intencao = _mesclarContexto(intencao, SIA_CTX.ultimo);
   }
@@ -1303,6 +1486,8 @@ async function perguntar(texto) {
     else if (intencao.tipo === 'dizimos_membro') resposta = await _execDizimosMembro(intencao);
     else if (intencao.tipo === 'dizimistas_analise') resposta = await _execDizimistasAnalise(intencao);
     else if (intencao.tipo === 'comparativo') resposta = await _execComparativo(intencao);
+    else if (intencao.tipo === 'despesas_fixas') resposta = await _execDespesasFixas(intencao);
+    else if (intencao.tipo === 'localizar_ui') resposta = _execLocalizarUI(intencao.ui);
     else resposta = await _execTotalPeriodo(intencao);
   } catch (e) {
     resposta = { sucesso: false, tipo: 'erro', texto: 'Deu erro ao consultar os dados — tenta de novo.', fala: 'Erro na consulta.', tabela: null, grafico: null };
@@ -1321,7 +1506,7 @@ async function perguntar(texto) {
   if (resposta.tipo === 'desambiguacao' && resposta.sugestoes?.length) SIA_CTX.pendentes = resposta.sugestoes;
   else if (resposta.tipo !== 'desambiguacao') SIA_CTX.pendentes = null;
 
-  if (['indefinido', 'saudacao', 'desambiguacao', 'repete', 'cancelar', 'acao'].includes(intencao.tipo) || !resposta.sucesso) {
+  if (['indefinido', 'saudacao', 'desambiguacao', 'repete', 'cancelar', 'acao', 'localizar_ui'].includes(intencao.tipo) || !resposta.sucesso) {
     /* não guarda contexto de falhas */
   } else {
     SIA_CTX.falhas = 0;
