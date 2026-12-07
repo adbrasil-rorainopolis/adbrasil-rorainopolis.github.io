@@ -47,7 +47,7 @@ const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julh
   'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const MAPA_MESES = {};
 MESES.forEach((m, i) => { MAPA_MESES[_norm(m)] = i + 1; MAPA_MESES[_norm(m).slice(0, 3)] = i + 1; });
-const MESES_RE = '(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)';
+const MESES_RE = '(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)';
 const _mesEstrito = nome => MAPA_MESES[_norm(nome).replace(/\s/g, '')] || null;
 
 const UNID_ANO = { um: 1, dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9 };
@@ -96,14 +96,23 @@ function _extrairPeriodo(t, anos) {
     const af = Math.floor((fim - 1) / 12), mf = ((fim - 1) % 12) + 1;
     return { ano_ini: ai, mes_ini: mi, ano_fim: af, mes_fim: mf, descricao: `últimos ${n} meses` };
   }
+  if (/\bmes\s+retrasado\b/.test(t)) {
+    const v = hoje.getFullYear() * 12 + hoje.getMonth() - 1; // 2 meses atrás
+    const a = Math.floor((v - 1) / 12), mz = ((v - 1) % 12) + 1;
+    return { ano_ini: a, mes_ini: mz, ano_fim: a, mes_fim: mz, descricao: `${MESES[mz - 1]}/${a}` };
+  }
   if (/\bmes\s+(passado|anterior)\b/.test(t)) {
     const v = hoje.getFullYear() * 12 + hoje.getMonth(); // mês anterior
     const a = Math.floor((v - 1) / 12), mz = ((v - 1) % 12) + 1;
     return { ano_ini: a, mes_ini: mz, ano_fim: a, mes_fim: mz, descricao: `${MESES[mz - 1]}/${a}` };
   }
-  if (/\b(este|nesse|neste)\s+mes\b/.test(t)) {
+  if (/\b(este|esse|nesse|neste)\s+mes\b|\bmes\s+atual\b|\bmes\s+corrente\b|\besses?\s+dias\b|\bneste\s+momento\b/.test(t)) {
     const a = hoje.getFullYear(), mz = hoje.getMonth() + 1;
     return { ano_ini: a, mes_ini: mz, ano_fim: a, mes_fim: mz, descricao: `${MESES[mz - 1]}/${a}` };
+  }
+  if (/\bano\s+retrasado\b/.test(t)) {
+    const a = hoje.getFullYear() - 2;
+    return { ano_ini: a, mes_ini: 1, ano_fim: a, mes_fim: 12, descricao: `ano de ${a}` };
   }
   if (/\bano\s+(passado|anterior)\b/.test(t)) {
     const a = hoje.getFullYear() - 1;
@@ -313,10 +322,21 @@ function _metricaFuzzy(t) {
 /* ---------- NLU ---------- */
 const PALAVRAS_CONVERSA = new Set(('oi ola ei e ai hey hello hi opa alo bom boa dia dias tarde noite tudo bem beleza blz como vai voce vc esta por aqui obrigado obrigada valeu thanks tchau adeus ate mais flw ok legal show otimo certo entendi hmm hum uhum que tal so soando').split(' '));
 
+/* tira a 'embalagem' social do começo da frase — 'por favor verifica pra mim X' → 'X' */
+const RE_PREFIXO = /^(?:por favor|sera que|me faz o favor de|faz o favor(?:\s+de)?|voce pode|pode me|consegue me|quero saber|gostaria de saber|queria saber|preciso saber|me ajuda(?:\s+com)?|veja|ve|olha|verifica(?:\s+pra mim)?|confere(?:\s+pra mim)?|procura(?:\s+pra mim)?|pesquisa(?:\s+pra mim)?|consulta|me diz|me diga|me fala|me mostra|me conta|me traz|me de|me da)\s+/;
+const _limparPrefixos = t => { let out = t; for (let i = 0; i < 2; i++) out = out.replace(RE_PREFIXO, ''); return out.trim(); };
+
 async function interpretar(texto) {
-  const t = _norm(texto);
+  const t = _limparPrefixos(_norm(texto));
   const intencao = { tipo: 'total_periodo', metrica: null, congregacao: null, conselho: null, periodo: null, confianca: 0, pergunta: texto };
   if (!t) { intencao.tipo = 'vazio'; return intencao; }
+
+  /* comandos de fluxo: repetir / cancelar */
+  if (/^(repete|repetir|repete ai|de novo|fala de novo|manda de novo|denovo)\s*[!.?]*$/.test(t)) { intencao.tipo = 'repete'; intencao.confianca = 0.95; return intencao; }
+  if (t.split(' ').length <= 4 && /^(para|parar|pode parar|para ai|cancela|cancelar|deixa|deixa quieto|esquece|esquece tudo|para de falar|quieto|chega)\b/.test(t)) {
+    intencao.tipo = 'cancelar'; intencao.confianca = 0.95; return intencao;
+  }
+  intencao.media = /\bmedia\b|\bpor mes\b|\bem media\b/.test(t);
 
   const palavras = t.match(/[a-z]+/g) || [];
   if (palavras.length && palavras.every(w => PALAVRAS_CONVERSA.has(w))) {
@@ -368,7 +388,9 @@ async function interpretar(texto) {
     intencao.tipo = 'comparativo';
     if (/\b(projecao|projetar|previsao|vai fechar|fecha o ano|fechar o ano|tendencia|ritmo)\b/.test(t)) intencao.comp_sub = 'projecao';
     else if (/\b(ano passado|ano anterior|mesmo periodo|mesma epoca)\b/.test(t)) intencao.comp_sub = 'ano_anterior';
-  } else if (/\b(extrato|consolidad\w*|resumo|prestac\w*\s*de\s*contas|relatorio)\b/.test(t)) {
+  } else if (/\b(extrato|consolidad\w*|resumo|prestac\w*\s*de\s*contas|relatorio)\b/.test(t) ||
+      /\b(tudo|toda)\s+(da|de|do|sobre)\b|\b(visao geral|panorama|raio ?x)\b/.test(t)) {
+    /* 'tudo da sede em outubro', 'visão geral da filadélfia' → extrato completo */
     intencao.tipo = 'extrato';
   }
 
@@ -399,8 +421,8 @@ async function interpretar(texto) {
   /* dízimo/contribuição de pessoa física */
   if (['total_periodo', 'extrato'].includes(intencao.tipo) &&
       [null, 'dizimos', 'ofertas', 'entradas'].includes(intencao.metrica)) {
-    const mPes = t.match(/\b(?:dizim\w*|ofert\w*|contribuic\w*|lancamento\w*|pagamento\w*|extrato|historico)\s+(?:do|da|de|a|o|ao|pelo|pela)\s+([a-z]+(?:\s+[a-z]+){1,4})/)
-      || t.match(/\b(?:do|da|de|pelo|pela)\s+(?:membro|dizimista|obreiro|irm\w+|irmao|irma)\s+([a-z]+(?:\s+[a-z]+){1,4})/);
+    const mPes = t.match(/\b(?:dizim\w*|ofert\w*|contribuic\w*|lancamento\w*|pagamento\w*|extrato|historico)\s+(?:do|da|de|a|o|ao|pelo|pela)\s+([a-z]+(?:\s+[a-z]+){0,4})/)
+      || t.match(/\b(?:do|da|de|pelo|pela)\s+(?:membro|dizimista|obreiro|irm\w+|irmao|irma)\s+([a-z]+(?:\s+[a-z]+){0,4})/);
     if (mPes) {
       let nome = mPes[1]
         .replace(/^(?:dizim\w*|ofert\w*|contribuic\w*|lancamento\w*|pagamento\w*|extrato|historico)\s+(?:do|da|de|a|o|ao|pelo|pela)\s+/, '')
@@ -604,6 +626,9 @@ async function _execTotalPeriodo(intencao) {
     const worst = mesesOrd.reduce((a, b) => porMes[a] < porMes[b] ? a : b);
     const [ba, bm] = best.split('-').map(Number), [pa, pm] = worst.split('-').map(Number);
     texto += ` Melhor mês: ${MESES[bm - 1]}/${ba} (${_moeda(porMes[best])}). Menor: ${MESES[pm - 1]}/${pa} (${_moeda(porMes[worst])}).`;
+  }
+  if (intencao.media && mesesOrd.length) {
+    texto += ` Média por mês com lançamento: **${_moeda(total / mesesOrd.length)}** (${mesesOrd.length} meses).`;
   }
   if (faltantes.length) texto += ` _Sem lançamentos em: ${faltantes.map(([a, m]) => `${MESES[m - 1].slice(0, 3)}/${a}`).join(', ')}._`;
   texto += ` _(${linhas.length} lançamentos somados.)_`;
@@ -1033,11 +1058,15 @@ const SUGESTOES_PADRAO = [
   'Ranking de ofertas por congregação este ano',
 ];
 
+const _nomeUsuario = () => {
+  try { return (sessao()?.usuario?.nome || '').trim().split(' ')[0] || ''; } catch (e) { return ''; }
+};
 function _execSaudacao(intencao) {
   const sub = intencao.subtipo;
-  const texto = sub === 'agradecimento' ? 'Por nada! Se precisar de mais algum número, é só perguntar.'
-    : sub === 'despedida' ? 'Até mais! Quando quiser consultar algo, é só me chamar.'
-    : `Olá! Sou o **${SIA_NOME}**, assistente do SGE. Posso consultar ofertas, dízimos, despesas, saldos, contas, extratos e membros. É só perguntar.`;
+  const nome = _nomeUsuario();
+  const texto = sub === 'agradecimento' ? `Por nada${nome ? ', ' + nome : ''}! Se precisar de mais algum número, é só perguntar.`
+    : sub === 'despedida' ? `Até mais${nome ? ', ' + nome : ''}! Quando quiser consultar algo, é só me chamar.`
+    : `Olá${nome ? ', ' + nome : ''}! Sou o **${SIA_NOME}**, assistente do SGE. Posso consultar ofertas, dízimos, despesas, saldos, contas, extratos e membros. É só perguntar.`;
   return { sucesso: true, tipo: 'saudacao', texto, fala: texto.replace(/\*+/g, ''), sugestoes: null, tabela: null, grafico: null };
 }
 
@@ -1127,6 +1156,14 @@ function _mesclarContexto(intencao, ctx) {
 
 /* ---------- orquestrador ---------- */
 async function perguntar(texto) {
+  /* escolha numerada: 'o 2', 'o primeiro' → pega da lista de desambiguação anterior */
+  const mOrd = _norm(texto).match(/^(?:o|a)?\s*(primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|\d+)\s*(?:º|ª|°)?\s*[!.?]*$/);
+  if (mOrd && SIA_CTX.pendentes?.length) {
+    const MAP = { primeiro: 1, primeira: 1, segundo: 2, segunda: 2, terceiro: 3, terceira: 3, quarto: 4, quarta: 4, quinto: 5, quinta: 5 };
+    const n = MAP[mOrd[1]] || parseInt(mOrd[1], 10);
+    if (n >= 1 && n <= SIA_CTX.pendentes.length) texto = SIA_CTX.pendentes[n - 1];
+  }
+
   let intencao = await interpretar(texto);
   const t = _norm(texto);
   const ehCont = RE_CONTINUACAO.test(t) || t.split(' ').length <= 3;
@@ -1139,7 +1176,15 @@ async function perguntar(texto) {
 
   let resposta;
   try {
-    if (intencao.acao === 'log') resposta = _execExportLog();
+    if (intencao.tipo === 'repete') {
+      resposta = SIA_CTX.ultima_resp
+        ? { ...SIA_CTX.ultima_resp }
+        : { sucesso: true, tipo: 'sem_dados', texto: 'Ainda não respondi nada nessa conversa pra repetir.', fala: 'Nada pra repetir ainda.', tabela: null, grafico: null };
+    } else if (intencao.tipo === 'cancelar') {
+      SIA_CTX.ultimo = null; SIA_CTX.pendentes = null; SIA_CTX.falhas = 0;
+      try { speechSynthesis.cancel(); } catch (e) {}
+      resposta = { sucesso: true, tipo: 'saudacao', texto: 'Feito — parei e limpei o contexto. Pode perguntar outra coisa.', fala: 'Pronto.', tabela: null, grafico: null };
+    } else if (intencao.acao === 'log') resposta = _execExportLog();
     else if (intencao.tipo === 'acao') resposta = _execAbrir(intencao);
     else if (intencao.tipo === 'vazio') resposta = _execIndefinido(intencao, SIA_CTX.falhas);
     else if (intencao.tipo === 'saudacao') resposta = _execSaudacao(intencao);
@@ -1164,10 +1209,15 @@ async function perguntar(texto) {
   else if (resposta.tipo === 'sem_dados') _siaLog('sem_dados', { pergunta: texto, entendeu: intencao.tipo });
   else if (resposta.sucesso && (+intencao.confianca || 0) < 0.5) _siaLog('confianca_baixa', { pergunta: texto, conf: intencao.confianca, entendeu: intencao.tipo });
 
-  if (['indefinido', 'saudacao', 'desambiguacao'].includes(intencao.tipo) || !resposta.sucesso) {
+  if (intencao.subtipo === 'despedida') { SIA_CTX.ultimo = null; SIA_CTX.pendentes = null; }
+  if (resposta.tipo === 'desambiguacao' && resposta.sugestoes?.length) SIA_CTX.pendentes = resposta.sugestoes;
+  else if (resposta.tipo !== 'desambiguacao') SIA_CTX.pendentes = null;
+
+  if (['indefinido', 'saudacao', 'desambiguacao', 'repete', 'cancelar', 'acao'].includes(intencao.tipo) || !resposta.sucesso) {
     /* não guarda contexto de falhas */
   } else {
     SIA_CTX.falhas = 0;
+    SIA_CTX.ultima_resp = resposta;
     SIA_CTX.ultimo = { tipo: intencao.tipo, metrica: intencao.metrica, congregacao: intencao.congregacao,
       conselho: intencao.conselho, membro_busca: intencao.membro_busca, conta: intencao.conta,
       periodo: intencao.periodo, comp_sub: intencao.comp_sub, diz_sub: intencao.diz_sub };
@@ -1362,7 +1412,7 @@ function siaAbrir() {
   if (!_uiPronta) {
     _uiPronta = true;
     _addMsg({ sucesso: true, tipo: 'saudacao',
-      texto: `Olá! Sou o **${SIA_NOME}**. Pergunte sobre ofertas, dízimos, contas, extratos, fidelidade de um irmão ou membros — posso seguir a conversa ("e em outubro?", "e os dízimos?").` });
+      texto: `Olá${_nomeUsuario() ? ', ' + _nomeUsuario() : ''}! Sou o **${SIA_NOME}**. Pergunte sobre ofertas, dízimos, contas, extratos, fidelidade de um irmão ou membros — posso seguir a conversa ("e em outubro?", "e os dízimos?").` });
   }
 }
 
