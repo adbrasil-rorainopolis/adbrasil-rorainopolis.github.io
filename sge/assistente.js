@@ -681,12 +681,19 @@ async function _execDizimosMembro(intencao) {
   const _mi = m => MESES.findIndex(x => _norm(x) === _norm(m));
   lancs.sort((a, b) => (+a.ano - +b.ano) || (_mi(a.mes) - _mi(b.mes)) || String(a.semana).localeCompare(String(b.semana)));
   const total = lancs.reduce((s, r) => s + _num(r.valor), 0);
+  /* fidelidade: em quantos meses do período ele contribuiu */
+  const mesesPeriodo = _listaMeses(per);
+  const mesesContrib = new Set(lancs.map(r => `${(+r.ano || 0)}-${_mi(r.mes)}`));
+  const fidel = mesesPeriodo.length ? Math.round(mesesContrib.size / mesesPeriodo.length * 100) : 0;
+  const destinos = [...new Set(lancs.map(r => r.destino_congregacao || r.destino_conselho).filter(Boolean))];
   const tabela = { colunas: ['Mês', 'Semana', 'Valor', 'Status', 'Destino'],
     linhas: lancs.map(r => [`${r.mes}/${r.ano}`, r.semana, _moeda(r.valor), r.status || '—', r.destino_congregacao || r.destino_conselho || mem.congregacao || '—']) };
-  const texto = `**${mem.nome}** (${mem.congregacao || '—'}) tem **${lancs.length}** lançamentos em ${per.descricao}, totalizando **${_moeda(total)}**.`;
+  const texto = `**${mem.nome}** (${mem.congregacao || '—'}) tem **${lancs.length}** lançamentos em ${per.descricao}, totalizando **${_moeda(total)}**.`
+    + ` Fidelidade: contribuiu em **${mesesContrib.size} de ${mesesPeriodo.length} meses** (${fidel}%).`
+    + (destinos.length ? ` Destino: ${destinos.join(', ')}.` : '');
   const grafico = { tipo: 'barra', titulo: `Lançamentos — ${mem.nome}`, labels: lancs.map(r => `${String(r.mes).slice(0, 3)}·${r.semana}`), datasets: [{ label: 'Valor', dados: lancs.map(r => _num(r.valor)) }] };
   return { sucesso: true, tipo: 'dizimos_membro', texto,
-    fala: `${mem.nome} tem ${lancs.length} lançamentos, total ${_moeda(total)}.`, tabela, grafico };
+    fala: `${mem.nome} tem ${lancs.length} lançamentos, total ${_moeda(total)}. Contribuiu em ${mesesContrib.size} de ${mesesPeriodo.length} meses.`, tabela, grafico };
 }
 
 const SUGESTOES_PADRAO = [
@@ -955,7 +962,7 @@ function siaAbrir() {
         </div>
         <div class="flex-1 min-w-0">
           <p class="text-xs font-bold">${SIA_NOME} <span class="font-normal opacity-60">· assistente do SGE</span></p>
-          <p class="text-[9px]" style="color:var(--text-muted)">consulta ofertas, dízimos, contas, extratos e membros</p>
+          <p class="text-[9px]" style="color:var(--text-muted)">ofertas, dízimos, contas, extratos, fidelidade e membros</p>
         </div>
         <button id="sia-som" type="button" class="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer" style="color:var(--text-muted)" onclick="siaAlternarSom()" title="Som das respostas">
           <i class="fa-solid fa-volume-xmark text-sm"></i>
@@ -988,8 +995,15 @@ function siaAbrir() {
   if (!_uiPronta) {
     _uiPronta = true;
     _addMsg({ sucesso: true, tipo: 'saudacao',
-      texto: `Olá! Sou o **${SIA_NOME}**. Pergunte sobre ofertas, dízimos, contas, extratos ou membros — posso seguir a conversa ("e em outubro?", "e os dízimos?").` });
+      texto: `Olá! Sou o **${SIA_NOME}**. Pergunte sobre ofertas, dízimos, contas, extratos, fidelidade de um irmão ou membros — posso seguir a conversa ("e em outubro?", "e os dízimos?").` });
   }
+}
+
+/* aquece o cache em segundo plano pra primeira resposta sair rápida */
+function siaAquecer() {
+  try { Catalogo.carregar(); } catch (e) {}
+  try { _anosDisponiveis().then(a => { if (a.length) _linhasMovimento(_periodoPadrao(a)); }); } catch (e) {}
+  try { _membrosAtivos(); } catch (e) {}
 }
 function siaFechar() { _pararGravacao(false); document.getElementById('sia-panel')?.remove(); }
 function siaLimparContexto() { SIA_CTX.ultimo = null; SIA_CTX.falhas = 0; if (typeof toast === 'function') toast('Contexto do ' + SIA_NOME + ' limpo.'); }
@@ -1127,37 +1141,43 @@ function _pararGravacao(enviar) {
   _gravando = false; _finalTxt = '';
   try { _rec && _rec.stop(); } catch (e) {}
   const btn = document.getElementById('sia-mic'); if (btn) btn.style.color = 'var(--text-muted)';
-  if (enviar) {
-    const inp = document.getElementById('sia-inp');
-    if (inp && inp.value.trim()) siaEnviar();
-  }
+  const inp = document.getElementById('sia-inp');
+  const txt = (inp?.value || '').trim();
+  if (inp) inp.value = '';
+  if (enviar && txt) _perguntarEResponder(txt);
 }
 
+/* fila leve: várias perguntas seguidas não se perdem nem se sobrepõem */
+const _fila = [];
 let _enviando = false;
 async function siaEnviar() {
   const inp = document.getElementById('sia-inp');
   const txt = (inp?.value || '').trim();
-  if (!txt || _enviando) return;
-  inp.value = '';
-  await _perguntarEResponder(txt);
+  if (_gravando) _pararGravacao(false); // enviar enquanto grava → encerra a gravação
+  if (inp) inp.value = '';
+  if (txt) _perguntarEResponder(txt);
 }
 function siaEnviarTexto(txt) { _perguntarEResponder(txt); }
 async function _perguntarEResponder(txt) {
+  _fila.push(txt);
   if (_enviando) return;
   _enviando = true;
-  _addMsg(txt, true);
-  const box = document.getElementById('sia-msgs');
-  const tp = document.createElement('div');
-  tp.className = 'sia-msg'; tp.innerHTML = '<div class="sia-bolha sia-typing"><i></i><i></i><i></i></div>';
-  box?.appendChild(tp); if (box) box.scrollTop = box.scrollHeight;
-  try {
-    const resp = await perguntar(txt);
-    tp.remove();
-    _addMsg(resp, false);
-    if (resp.fala && siaSomOn()) _falar(resp.fala);
-  } catch (e) {
-    tp.remove();
-    _addMsg({ texto: 'Erro de conexão — verifique a internet e tente de novo.' }, false);
+  while (_fila.length) {
+    const t = _fila.shift();
+    _addMsg(t, true);
+    const box = document.getElementById('sia-msgs');
+    const tp = document.createElement('div');
+    tp.className = 'sia-msg'; tp.innerHTML = '<div class="sia-bolha sia-typing"><i></i><i></i><i></i></div>';
+    box?.appendChild(tp); if (box) box.scrollTop = box.scrollHeight;
+    try {
+      const resp = await perguntar(t);
+      tp.remove();
+      _addMsg(resp, false);
+      if (resp.fala && siaSomOn()) _falar(resp.fala);
+    } catch (e) {
+      tp.remove();
+      _addMsg({ texto: 'Erro de conexão — verifique a internet e tente de novo.' }, false);
+    }
   }
   _enviando = false;
 }
@@ -1176,6 +1196,7 @@ function siaBoot() {
   _hookMenu();
   siaRenderMenuItem();
   siaRenderFab();
+  if (siaAtivo()) siaAquecer();
 }
 
 window.siaAlternar = siaAlternar;
@@ -1192,7 +1213,9 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 else siaBoot();
 /* quando a sessão muda (login/logout), reavalia */
 setInterval(() => {
-  if (siaAutorizado() || document.getElementById('sia-fab') || document.getElementById('sia-menu-item')) siaBoot();
+  if (siaAutorizado() || document.getElementById('sia-fab') || document.getElementById('sia-menu-item')) {
+    siaRenderMenuItem(); siaRenderFab();
+  }
 }, 4000);
 
 })();
