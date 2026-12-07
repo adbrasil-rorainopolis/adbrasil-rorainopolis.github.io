@@ -1,0 +1,1126 @@
+/* ============================================================
+   SIA — Assistente do SGE (acesso restrito: Carlos Daniel)
+   Motor NLU determinístico portado de prototipos/assistente-ia/
+   sge_assistente.py. Só leitura: consulta via api() existente.
+   Depende de: api(), sessao(), brl(), toast(), $ — index.html
+   ============================================================ */
+(function () {
+'use strict';
+
+const SIA_NOME = 'SIA';
+const LS_ATIVO = 'sia_ativo_v1';
+const DONOS = ['carlos daniel']; // nomes (normalizados) autorizados
+
+/* ---------- helpers ---------- */
+const _norm = s => (String(s ?? '')
+  .normalize('NFKD').replace(/[̀-ͯ]/g, '')
+  .toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim());
+
+const _normC = s => _norm(s)
+  .replace(/\bp\s*\.?\s*p\.?\b|\bponto\s*de\s*pregacao\b/g, ' ')
+  .replace(/[^a-z0-9]/g, '');
+
+const _moeda = v => (typeof brl === 'function' ? brl(+v || 0)
+  : 'R$ ' + (+v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
+const _num = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+
+/* parecido com difflib.SequenceMatcher.ratio (suficiente p/ fuzzy) */
+function _ratio(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const m = a.length, n = b.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+    dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+  return (2 * dp[m][n]) / (m + n);
+}
+function _closeMatch(alvo, lista, cutoff) {
+  let best = null, bs = 0;
+  for (const c of lista) { const r = _ratio(alvo, c); if (r >= (cutoff ?? 0.8) && r > bs) { best = c; bs = r; } }
+  return best;
+}
+
+/* ---------- meses / período ---------- */
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho',
+  'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const MAPA_MESES = {};
+MESES.forEach((m, i) => { MAPA_MESES[_norm(m)] = i + 1; MAPA_MESES[_norm(m).slice(0, 3)] = i + 1; });
+const MESES_RE = '(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)';
+const _mesEstrito = nome => MAPA_MESES[_norm(nome).replace(/\s/g, '')] || null;
+
+const UNID_ANO = { um: 1, dois: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9 };
+const _anosPorExtenso = t => t
+  .replace(/\bdois mil e vinte e ([a-z]+)\b/g, (m, u) => String(2020 + (UNID_ANO[u] || 0)))
+  .replace(/\bdois mil e vinte\b/g, '2020');
+
+function _extrairPeriodo(t, anos) {
+  const hoje = new Date();
+  const anoRef = anos.length ? Math.max(...anos) : hoje.getFullYear();
+  t = _anosPorExtenso(t);
+  let m = t.match(new RegExp(MESES_RE + '\\s*(?:de\\s*|/)?\\s*(20\\d\\d)?\\s*(?:\\ba\\b|ate)\\s+' + MESES_RE + '\\s*(?:de\\s*|/)?\\s*(20\\d\\d)?'));
+  if (m) {
+    const mi = _mesEstrito(m[1]), mf = _mesEstrito(m[3]);
+    if (mi && mf) {
+      const af = m[4] ? +m[4] : anoRef, ai = m[2] ? +m[2] : af;
+      return { ano_ini: ai, mes_ini: mi, ano_fim: af, mes_fim: mf, descricao: `${MESES[mi - 1]}/${ai} a ${MESES[mf - 1]}/${af}` };
+    }
+  }
+  m = t.match(/\b([a-z]+)\s*(?:de\s*|\/)\s*(20\d\d)\b/);
+  if (m && _mesEstrito(m[1])) {
+    const mi = _mesEstrito(m[1]), a = +m[2];
+    return { ano_ini: a, mes_ini: mi, ano_fim: a, mes_fim: mi, descricao: `${MESES[mi - 1]}/${a}` };
+  }
+  m = t.match(new RegExp('\\b(?:em|no mes de|mes de|de)\\s+' + MESES_RE + '\\b'));
+  if (m && _mesEstrito(m[1])) {
+    const mi = _mesEstrito(m[1]);
+    return { ano_ini: anoRef, mes_ini: mi, ano_fim: anoRef, mes_fim: mi, descricao: `${MESES[mi - 1]}/${anoRef}` };
+  }
+  m = t.match(new RegExp('\\b' + MESES_RE + '\\b'));
+  if (m && _mesEstrito(m[1])) {
+    const mi = _mesEstrito(m[1]);
+    return { ano_ini: anoRef, mes_ini: mi, ano_fim: anoRef, mes_fim: mi, descricao: `${MESES[mi - 1]}/${anoRef}` };
+  }
+  m = t.match(/(\d|primeiro|segundo|terceiro|quarto)\s*.\s*trimestre\s*(?:de\s*)?(20\d\d)?/);
+  if (m) {
+    const mapa = { primeiro: 1, segundo: 2, terceiro: 3, quarto: 4 };
+    const tri = mapa[m[1]] || (+m[1] || 1), a = m[2] ? +m[2] : anoRef;
+    const mi = (tri - 1) * 3 + 1;
+    return { ano_ini: a, mes_ini: mi, ano_fim: a, mes_fim: mi + 2, descricao: `${tri}º trimestre de ${a}` };
+  }
+  m = t.match(/ultimos?\s+(\d+)\s+meses/);
+  if (m) {
+    const n = +m[1], fim = hoje.getFullYear() * 12 + (hoje.getMonth() + 1), ini = fim - n + 1;
+    const ai = Math.floor((ini - 1) / 12), mi = ((ini - 1) % 12) + 1;
+    const af = Math.floor((fim - 1) / 12), mf = ((fim - 1) % 12) + 1;
+    return { ano_ini: ai, mes_ini: mi, ano_fim: af, mes_fim: mf, descricao: `últimos ${n} meses` };
+  }
+  if (/\bmes\s+(passado|anterior)\b/.test(t)) {
+    const v = hoje.getFullYear() * 12 + hoje.getMonth(); // mês anterior
+    const a = Math.floor((v - 1) / 12), mz = ((v - 1) % 12) + 1;
+    return { ano_ini: a, mes_ini: mz, ano_fim: a, mes_fim: mz, descricao: `${MESES[mz - 1]}/${a}` };
+  }
+  if (/\b(este|nesse|neste)\s+mes\b/.test(t)) {
+    const a = hoje.getFullYear(), mz = hoje.getMonth() + 1;
+    return { ano_ini: a, mes_ini: mz, ano_fim: a, mes_fim: mz, descricao: `${MESES[mz - 1]}/${a}` };
+  }
+  if (/\bano\s+(passado|anterior)\b/.test(t)) {
+    const a = hoje.getFullYear() - 1;
+    return { ano_ini: a, mes_ini: 1, ano_fim: a, mes_fim: 12, descricao: `ano de ${a}` };
+  }
+  if (/\beste\s+ano\b/.test(t)) {
+    return { ano_ini: anoRef, mes_ini: 1, ano_fim: anoRef, mes_fim: 12, descricao: `ano de ${anoRef}` };
+  }
+  m = t.match(/\b(20\d\d)\b/);
+  if (m) {
+    const a = +m[1];
+    return { ano_ini: a, mes_ini: 1, ano_fim: a, mes_fim: 12, descricao: `ano de ${a}` };
+  }
+  return null;
+}
+const _periodoPadrao = anos => {
+  const a = anos.length ? Math.max(...anos) : new Date().getFullYear();
+  return { ano_ini: a, mes_ini: 1, ano_fim: a, mes_fim: 12, descricao: `ano de ${a}`, implicito: true };
+};
+function _listaMeses(per) {
+  const out = [];
+  let v = per.ano_ini * 12 + per.mes_ini - 1;
+  const fim = per.ano_fim * 12 + per.mes_fim - 1;
+  while (v <= fim) { out.push([Math.floor(v / 12), (v % 12) + 1]); v++; }
+  return out;
+}
+
+/* ---------- métricas ---------- */
+const _conta = (json, rotulo, sinonimos, fonte) => ({ fonte: fonte || 'json_entradas', chaves: [json], rotulo, sinonimos });
+const METRICAS = {
+  oferta_missionaria: _conta('Oferta Missionária', 'Oferta Missionária', ['oferta missionaria', 'ofertas missionarias', 'oferta missionaria do culto', 'missionaria']),
+  missoes_agregado: { fonte: 'json_entradas', chaves: ['Oferta Missionária', 'Oferta do Culto de Missões', 'Oferta da EBD Missionária', 'Oferta Missionária do Circulo de Oração'], rotulo: 'Ofertas de Missões (todas as contas)', sinonimos: ['ofertas de missoes', 'oferta de missoes', 'arrecadacao de missoes', 'tudo de missoes', 'total de missoes'] },
+  culto_missoes: _conta('Oferta do Culto de Missões', 'Oferta do Culto de Missões', ['oferta do culto de missoes', 'culto de missoes']),
+  ebd: _conta('Oferta da EBD', 'Oferta da EBD', ['oferta da ebd', 'oferta ebd', 'ebd']),
+  ebd_missionaria: _conta('Oferta da EBD Missionária', 'Oferta da EBD Missionária', ['ebd missionaria', 'oferta da ebd missionaria']),
+  umad: _conta('Oferta do Culto da UMAD', 'Oferta do Culto da UMAD', ['oferta da umad', 'culto da umad', 'umad']),
+  circulo_oracao: { fonte: 'json_entradas', chaves: ['Oferta do Culto do Circulo de Oração', 'Oferta do Circulo de Oração - Sábado', 'Oferta do Circulo de Oração - 6º Feira'], rotulo: 'Ofertas do Círculo de Oração', sinonimos: ['circulo de oracao', 'oferta do circulo de oracao'] },
+  oferta_extra: _conta('Oferta Extra Ordinária', 'Oferta Extra Ordinária', ['oferta extra ordinaria', 'extra ordinaria']),
+  dizimos: { fonte: 'coluna', coluna: 'dizimos', rotulo: 'Dízimos', sinonimos: ['dizimos', 'dizimo', 'decimos', 'dizimaram', 'dizimou', 'dizimar'] },
+  ofertas: { fonte: 'coluna', coluna: 'ofertas', rotulo: 'Ofertas (total)', sinonimos: ['ofertas', 'oferta', 'total de ofertas', 'ofertaram', 'ofertou', 'ofertar'] },
+  entradas: { fonte: 'coluna', coluna: 'total_entradas', rotulo: 'Total de Entradas', sinonimos: ['entradas', 'arrecadado', 'arrecadacao', 'total arrecadado', 'receita', 'receitas', 'faturamento', 'entrou', 'entraram', 'total geral', 'valor total', 'rendeu', 'renderam', 'rendimento', 'arrecadou', 'arrecadaram'] },
+  despesas: { fonte: 'coluna', coluna: 'total_despesas', rotulo: 'Total de Despesas', sinonimos: ['despesas', 'despesa', 'gastos', 'gasto', 'saidas', 'saida'] },
+  saldo: { fonte: 'coluna', coluna: 'saldo_campo', rotulo: 'Saldo do Campo', sinonimos: ['saldo', 'saldo do campo', 'saldo final'] },
+};
+const SINONIMOS_ORD = Object.entries(METRICAS)
+  .flatMap(([mid, m]) => (m.sinonimos || []).map(s => [s, mid]))
+  .sort((a, b) => b[0].length - a[0].length);
+const ROTULO_M = { ofertas: 'ofertas', dizimos: 'dízimos', despesas: 'despesas', entradas: 'total de entradas', saldo: 'saldo do campo', oferta_missionaria: 'oferta missionária', ebd: 'oferta da EBD', culto_missoes: 'oferta do culto de missões', missoes_agregado: 'ofertas de missões' };
+
+/* ---------- congregações / conselhos ---------- */
+const CONSELHOS = ['Assembleia Geral', 'Conselho 1', 'Conselho 2', 'Conselho 3', 'Conselho 4', 'Conselho 5'];
+const ALIAS_CONG = { sede: 'Sede', 'sede central': 'Sede', set: 'Sede', sete: 'Sede', cedi: 'Sede', assembleia: 'Assembleia Geral', 'assembleia geral': 'Assembleia Geral', obreiros: 'Obreiros', filadelfia: 'Filadélfia' };
+
+const Catalogo = {
+  nomes: [], porChave: {}, ok: false,
+  registrar(nome) {
+    nome = String(nome || '').trim(); if (!nome) return;
+    const ch = _normC(nome); if (!ch || this.porChave[ch]) return;
+    this.porChave[ch] = nome;
+    this.nomes.push([nome, ch]);
+    this.nomes.sort((a, b) => b[1].length - a[1].length);
+  },
+  async carregar() {
+    if (this.ok) return;
+    try {
+      const r = await api('listar_congregacoes', null, _tk());
+      for (const c of (r?.dados || [])) this.registrar(c.nome);
+    } catch (e) { /* segue sem catálogo */ }
+    this.ok = true;
+  },
+  localizar(t) {
+    const q = _normC(t); if (!q) return null;
+    for (const [nome, chave] of this.nomes) if (chave.length >= 4 && q.includes(chave)) return nome;
+    for (const [alias, oficial] of Object.entries(ALIAS_CONG)) {
+      if (new RegExp('(?<![a-z0-9])' + _norm(alias).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z0-9])').test(t))
+        return this.porChave[_normC(oficial)] || oficial;
+    }
+    const palavras = t.split(' '), chaves = Object.keys(this.porChave);
+    let melhor = null, score = 0;
+    for (const tam of [3, 2, 1]) {
+      for (let i = 0; i + tam <= palavras.length; i++) {
+        const g = _normC(palavras.slice(i, i + tam).join(' '));
+        if (g.length < 4) continue;
+        const p = _closeMatch(g, chaves, 0.88);
+        if (p) { const r = _ratio(g, p); if (r > score) { melhor = this.porChave[p]; score = r; } }
+      }
+      if (melhor) break;
+    }
+    return melhor;
+  },
+};
+
+const _localizarConselho = t => {
+  const m = t.match(/\bconselho\s*(\d)\b/);
+  if (m) return `Conselho ${m[1]}`;
+  if (t.includes('assembleia geral')) return 'Assembleia Geral';
+  const q = _normC(t);
+  for (const c of CONSELHOS) { const ch = _normC(c); if (ch && q.includes(ch)) return c; }
+  return null;
+};
+
+const ALIAS_CONTAS = {
+  'conta de agua': 'Água e Esgoto', agua: 'Água e Esgoto', esgoto: 'Água e Esgoto',
+  'conta de luz': 'Energia', luz: 'Energia', energia: 'Energia',
+  telefone: 'Telefone e Internet', internet: 'Telefone e Internet',
+  aluguel: 'Locação de Imóveis', locacao: 'Locação de Imóveis',
+  frete: 'Frete ou Aluguel de Veiculo',
+  'material de limpeza': 'Material de Limpeza', limpeza: 'Material de Limpeza',
+  som: 'Material de Som', expediente: 'Material de Expediente',
+  'bens duraveis': 'Materiais de Bens Duráveis ou Utensílios',
+  'prebenda pastores': 'Prebenda pastores auxiliares', prebenda: 'Prebenda',
+  combustivel: 'Combustivel e Lubrificantes', gasolina: 'Combustivel e Lubrificantes',
+  'manutencao de veiculo': 'Manutenção de Veículo',
+  passagens: 'Passagens', passagem: 'Passagens', hospedagem: 'Hospedagem',
+  'inss': 'INSS, Taxas e Impostos Diversos', imposto: 'INSS, Taxas e Impostos Diversos', taxa: 'INSS, Taxas e Impostos Diversos',
+  medicacao: 'Medicação', remedio: 'Medicação',
+  vestuario: 'Vestuário ou Ornamentação', ornamentacao: 'Vestuário ou Ornamentação',
+  alimentacao: 'Alimentação para Eventos', lanche: 'Lanche EBD ou Santa Ceia',
+  ceia: 'Lanche EBD ou Santa Ceia', 'santa ceia': 'Lanche EBD ou Santa Ceia',
+  divulgacao: 'Divulgação de Eventos, Propaganda e Rádio', propaganda: 'Divulgação de Eventos, Propaganda e Rádio',
+  construcao: 'Construção, Reforma ou Ampliação', reforma: 'Construção, Reforma ou Ampliação',
+  imovel: 'Aquisição de Imoveis', imoveis: 'Aquisição de Imoveis',
+  'atendimento social': 'Atendimento Social',
+  'auxilio presidencial': 'Auxílio Presidencial 5%',
+  'auxilio lideres': 'Auxílio lideres de Congregação',
+  'fundo convencional': 'Fundo Convencional', presentes: 'Presentes',
+  'repasse de missoes': 'Repasse da Oferta de Missões',
+  'sos baixo rio branco': 'S.O.S Baixo Rio Branco 1%',
+};
+
+/* catálogo de contas descoberto nos JSONs baixados (vai enchendo a cada fetch) */
+const CATALOG_CONTAS = {}; // norm -> {chave, fonte}
+function _absorverContas(rows) {
+  for (const r of rows) {
+    for (const [campo, fonte] of [['detalhes_entradas', 'entradas'], ['detalhes_saidas_repasses', 'saidas'], ['detalhes_despesas_operacionais', 'saidas']]) {
+      const d = _parseJson(r[campo]);
+      for (const k of Object.keys(d)) {
+        const nk = _norm(k);
+        if (nk && !CATALOG_CONTAS[nk]) CATALOG_CONTAS[nk] = { chave: k, fonte };
+      }
+    }
+  }
+}
+function _localizarContaLivre(t) {
+  for (const alias of Object.keys(ALIAS_CONTAS).sort((a, b) => b.length - a.length)) {
+    if (new RegExp('(?<![a-z0-9])' + alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z0-9])').test(t)) {
+      const chave = ALIAS_CONTAS[alias];
+      const cat = CATALOG_CONTAS[_norm(chave)];
+      return { chave, rotulo: chave, fonte: cat ? cat.fonte : 'saidas' };
+    }
+  }
+  for (const nk of Object.keys(CATALOG_CONTAS).sort((a, b) => b.length - a.length)) {
+    if ((nk.length >= 5 && t.replace(/\s/g, '').includes(nk)) ||
+        new RegExp('(?<![a-z0-9])' + nk.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z0-9])').test(t)) {
+      const c = CATALOG_CONTAS[nk];
+      return { chave: c.chave, rotulo: c.chave, fonte: c.fonte };
+    }
+  }
+  const m = t.match(/\b(?:conta|despesa|gasto|pagamento|valor)\s+(?:de|da|do|com|para)\s+([a-z ]{2,30}?)(?:\s+(?:em|de|da|do|no|na|para|por|congregac|mes|ano|a)\b|\s*$)/);
+  if (m) {
+    const cand = _norm(m[1]);
+    if (cand.length >= 3) {
+      const p = _closeMatch(cand.replace(/\s/g, ''), Object.keys(CATALOG_CONTAS), 0.72) ||
+                _closeMatch(cand, Object.keys(CATALOG_CONTAS), 0.72);
+      if (p) { const c = CATALOG_CONTAS[p]; return { chave: c.chave, rotulo: c.chave, fonte: c.fonte }; }
+    }
+  }
+  return null;
+}
+
+function _metricaFuzzy(t) {
+  let melhor = null, score = 0;
+  const palavras = t.split(' ');
+  for (const [sin, mid] of SINONIMOS_ORD) {
+    const sw = sin.split(' ');
+    for (let tam = Math.min(sw.length, 3); tam >= 1; tam--) {
+      for (let i = 0; i + tam <= palavras.length; i++) {
+        const g = palavras.slice(i, i + tam).join(' ');
+        if (g.length < 4) continue;
+        const r = _ratio(g, sin);
+        if (r >= 0.80 && r > score) { melhor = mid; score = r; }
+      }
+    }
+  }
+  return melhor;
+}
+
+/* ---------- NLU ---------- */
+const PALAVRAS_CONVERSA = new Set(('oi ola ei e ai hey hello hi opa alo bom boa dia dias tarde noite tudo bem beleza blz como vai voce vc esta por aqui obrigado obrigada valeu thanks tchau adeus ate mais flw ok legal show otimo certo entendi hmm hum uhum que tal so soando').split(' '));
+
+async function interpretar(texto) {
+  const t = _norm(texto);
+  const intencao = { tipo: 'total_periodo', metrica: null, congregacao: null, conselho: null, periodo: null, confianca: 0, pergunta: texto };
+  if (!t) { intencao.tipo = 'vazio'; return intencao; }
+
+  const palavras = t.match(/[a-z]+/g) || [];
+  if (palavras.length && palavras.every(w => PALAVRAS_CONVERSA.has(w))) {
+    let sub = 'cumprimento';
+    if (palavras.some(w => ['obrigado', 'obrigada', 'valeu', 'thanks'].includes(w))) sub = 'agradecimento';
+    else if (palavras.some(w => ['tchau', 'adeus', 'flw'].includes(w))) sub = 'despedida';
+    intencao.tipo = 'saudacao'; intencao.subtipo = sub; intencao.confianca = 0.9;
+    return intencao;
+  }
+
+  await Catalogo.carregar();
+
+  if (/\b(quantos|quantas|total de|numero de)\s+(membros|dizimistas|congregados)\b/.test(t) ||
+      /\b(membros|dizimistas)\b.*\b(tem|existem|ha|cadastrados|ativos)\b/.test(t)) {
+    intencao.tipo = 'membros'; intencao.metrica = 'membros';
+  } else if (/\branking\b/.test(t) || /\bquais congregac/.test(t) ||
+      /\bcongregac\w*\s+(que\s+)?(mais|menos)\b/.test(t) ||
+      /\b(mais|menos)\s+(ofert|dizim|arrecad|contribu)/.test(t) ||
+      /\b(maiores|menores)\s+(ofertantes|dizimistas|arrecadadoras)\b/.test(t)) {
+    intencao.tipo = 'ranking';
+  } else if (/\b(compar|versus|vs\b|contra)\b/.test(t)) {
+    intencao.tipo = 'comparativo';
+  } else if (/\b(extrato|consolidad\w*|resumo|prestac\w*\s*de\s*contas|relatorio)\b/.test(t)) {
+    intencao.tipo = 'extrato';
+  }
+
+  for (const [sin, mid] of SINONIMOS_ORD) {
+    if (new RegExp('(?<![a-z0-9])' + sin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z0-9])').test(t)) {
+      if (intencao.metrica === null || intencao.tipo !== 'membros') intencao.metrica = mid;
+      break;
+    }
+  }
+  if (intencao.metrica === null && intencao.tipo !== 'membros') {
+    if (/\b(arrecad|entrad|entro|receit|recebeu|rend)\w*/.test(t)) intencao.metrica = 'entradas';
+  }
+  if (intencao.metrica === null && !['membros', 'saudacao'].includes(intencao.tipo)) {
+    intencao.metrica = _metricaFuzzy(t);
+  }
+
+  intencao.congregacao = Catalogo.localizar(t);
+  intencao.conselho = _localizarConselho(t);
+  if (!intencao.congregacao) {
+    const m = t.match(/\b(?:congregac\w*|igreja)\s+([a-z0-9][a-z0-9 ]{2,30}?)(?:\s+(?:de|em|no|na|nos|do|da|conselho|mes|ano|a|ate|e)\b|\s*$)/);
+    if (m) {
+      const cand = m[1].trim();
+      const generico = new Set('este esta isso esse essa ano mes todas todos cada qual quais que do da de em no na por para com'.split(' '));
+      if (cand && !_mesEstrito(cand) && !generico.has(cand)) intencao.congregacao_nao_reconhecida = cand;
+    }
+  }
+
+  /* dízimo/contribuição de pessoa física */
+  if (['total_periodo', 'extrato'].includes(intencao.tipo) &&
+      [null, 'dizimos', 'ofertas', 'entradas'].includes(intencao.metrica)) {
+    const mPes = t.match(/\b(?:dizim\w*|ofert\w*|contribuic\w*|lancamento\w*|pagamento\w*|extrato|historico)\s+(?:do|da|de|a|o|ao|pelo|pela)\s+([a-z]+(?:\s+[a-z]+){1,4})/)
+      || t.match(/\b(?:do|da|de|pelo|pela)\s+(?:membro|dizimista|obreiro|irm\w+|irmao|irma)\s+([a-z]+(?:\s+[a-z]+){1,4})/);
+    if (mPes) {
+      let nome = mPes[1].replace(/\s+(?:em|de|do|da|no|na|nos|mes|ano|a|ate|e|entre|desde|para)(?:\s.*)?$/, '').trim()
+        .replace(/^(?:membro|dizimista|obreiro|irmao|irma)\s+/, '').trim();
+      const chaveC = _normC(nome);
+      const ehCong = chaveC && Catalogo.nomes.some(([, ch]) => chaveC === ch || (ch.length >= 4 && ch.includes(chaveC) && chaveC.length >= 4));
+      const genericoPes = new Set('mes ano semana conselho campo igreja congregacao membro dizimista total cada passado proximo este esse atual hoje ontem todo todos geral dia janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split(' '));
+      const pw = nome.split(' ');
+      const institucional = pw.length && ['igreja', 'congregacao', 'conselho', 'sede', 'campo', 'assembleia', 'setor'].includes(pw[0]);
+      if (nome && !ehCong && !institucional && nome !== intencao.congregacao_nao_reconhecida &&
+          !pw.every(w => genericoPes.has(w))) {
+        intencao.tipo = 'dizimos_membro';
+        intencao.membro_busca = nome;
+        if (intencao.metrica === null) intencao.metrica = 'dizimos';
+      }
+    }
+  }
+
+  if (intencao.metrica === null && ['total_periodo', 'extrato'].includes(intencao.tipo)) {
+    const conta = _localizarContaLivre(t);
+    if (conta) { intencao.conta = conta; intencao.metrica = 'conta_livre'; }
+  }
+
+  const anos = await _anosDisponiveis();
+  intencao.periodo = _extrairPeriodo(t, anos) || _periodoPadrao(anos);
+
+  let score = 0.35;
+  if (intencao.metrica) score += 0.35;
+  if (intencao.congregacao || intencao.conselho || ['ranking', 'membros'].includes(intencao.tipo)) score += 0.2;
+  if (intencao.periodo && !intencao.periodo.implicito) score += 0.1;
+  intencao.confianca = Math.round(Math.min(score, 0.99) * 100) / 100;
+
+  if (intencao.metrica === null && intencao.tipo === 'total_periodo') intencao.tipo = 'indefinido';
+  return intencao;
+}
+
+/* ---------- dados (via api existente) ---------- */
+const _tk = () => (typeof sessao === 'function' ? sessao()?.token : null);
+const _cache = { mov: {}, anos: null, membros: null, lanc: {} };
+
+async function _anosDisponiveis() {
+  if (_cache.anos) return _cache.anos;
+  try {
+    const r = await api('listar_periodos_financeiros', null, _tk());
+    _cache.anos = [...new Set((r?.periodos || []).map(p => +p.ano).filter(Boolean))].sort();
+  } catch (e) { _cache.anos = []; }
+  return _cache.anos;
+}
+
+const _parseJson = raw => {
+  if (!raw) return {};
+  if (typeof raw === 'object') return raw;
+  try { return JSON.parse(raw) || {}; } catch (e) { return {}; }
+};
+
+async function _movMes(ano, mesIdx) {
+  const chave = `${ano}-${mesIdx}`;
+  if (_cache.mov[chave]) return _cache.mov[chave];
+  let rows = [];
+  try {
+    const r = await api('carregar_movimento_financeiro', { ano: String(ano), mes: MESES[mesIdx - 1] }, _tk());
+    rows = r?.movimentos || [];
+  } catch (e) { rows = []; }
+  _absorverContas(rows);
+  _cache.mov[chave] = rows;
+  return rows;
+}
+
+/* linhas de fechamento no período (o consolidado oficial — nunca soma semanas) */
+async function _linhasMovimento(per) {
+  const meses = _listaMeses(per);
+  const partes = await Promise.all(meses.map(([a, m]) => _movMes(a, m)));
+  const out = [];
+  meses.forEach(([a, m], i) => {
+    for (const r of (partes[i] || [])) {
+      if (!/FECHAMENTO/i.test(String(r.aba || ''))) continue;
+      Catalogo.registrar(r.congregacao);
+      out.push({ ano: a, mes_idx: m, aba: r.aba, congregacao: r.congregacao || '', conselho: r.conselho || '',
+        dizimos: _num(r.dizimos), ofertas: _num(r.ofertas), total_entradas: _num(r.total_entradas),
+        total_despesas: _num(r.total_despesas), saldo_campo: _num(r.saldo_campo),
+        det_e: _parseJson(r.detalhes_entradas), det_s: _parseJson(r.detalhes_saidas_repasses),
+        det_d: _parseJson(r.detalhes_despesas_operacionais) });
+    }
+  });
+  return out;
+}
+
+const _congBate = (valor, alvo) => {
+  if (!alvo) return true;
+  return _normC(valor) === _normC(alvo);
+};
+const _consBate = (valor, alvo) => {
+  if (!alvo) return true;
+  return _normC(valor) === _normC(alvo) || _normC(valor).includes(_normC(alvo));
+};
+const _valorMetrica = (mid, l) => {
+  const m = METRICAS[mid]; if (!m) return 0;
+  if (m.fonte === 'coluna') return l[m.coluna] || 0;
+  const d = m.fonte === 'json_entradas' ? l.det_e : { ...l.det_s, ...l.det_d };
+  return (m.chaves || []).reduce((s, k) => {
+    const hit = Object.keys(d).find(kk => _norm(kk) === _norm(k));
+    return s + (hit ? _num(d[hit]) : 0);
+  }, 0);
+};
+const _valorConta = (l, chave) => {
+  for (const d of [l.det_e, l.det_s, l.det_d]) {
+    const hit = Object.keys(d).find(k => _norm(k) === _norm(chave));
+    if (hit) return _num(d[hit]);
+  }
+  return 0;
+};
+
+async function _membrosAtivos() {
+  if (!_cache.membros) {
+    try {
+      const r = await api('listar_membros', null, _tk());
+      _cache.membros = r?.dados || [];
+    } catch (e) { _cache.membros = []; }
+  }
+  return _cache.membros;
+}
+const _membroAtivo = m => !String(m.excluido_em ?? '').trim() && !String(m.data_inativacao ?? '').trim();
+
+async function _lancamentosAno(ano) {
+  if (!_cache.lanc[ano]) {
+    try {
+      const r = await api('listar_lancamentos', { ano: String(ano) }, _tk());
+      _cache.lanc[ano] = r?.dados || [];
+    } catch (e) { _cache.lanc[ano] = []; }
+  }
+  return _cache.lanc[ano];
+}
+
+/* ---------- executores ---------- */
+async function _execTotalPeriodo(intencao) {
+  const per = intencao.periodo;
+  const conta = intencao.conta;
+  const mid = conta ? 'conta_livre' : (intencao.metrica || 'entradas');
+  const rotulo = conta ? conta.rotulo : (METRICAS[mid]?.rotulo || mid);
+  const linhas = (await _linhasMovimento(per)).filter(l =>
+    _congBate(l.congregacao, intencao.congregacao) && _consBate(l.conselho, intencao.conselho));
+
+  const alvo = intencao.congregacao || intencao.conselho || 'todo o campo';
+  if (!linhas.length) {
+    return { sucesso: true, tipo: 'sem_dados',
+      texto: `Não encontrei lançamentos de ${rotulo} para ${alvo} em ${per.descricao}.`,
+      fala: 'Não encontrei dados para esse período.', tabela: null, grafico: null };
+  }
+
+  const porMes = {};
+  if (mid === 'saldo') {
+    const porMesCong = {};
+    for (const l of linhas) {
+      const k = `${l.ano}-${l.mes_idx}-${l.congregacao}`;
+      porMesCong[k] = l.saldo_campo;
+    }
+    for (const k of Object.keys(porMesCong)) {
+      const [a, m] = k.split('-').map(Number);
+      porMes[`${a}-${m}`] = (porMes[`${a}-${m}`] || 0) + porMesCong[k];
+    }
+  } else {
+    for (const l of linhas) {
+      const k = `${l.ano}-${l.mes_idx}`;
+      porMes[k] = (porMes[k] || 0) + (conta ? _valorConta(l, conta.chave) : _valorMetrica(mid, l));
+    }
+  }
+  const mesesPeriodo = _listaMeses(per);
+  const mesesComDados = new Set(linhas.map(l => `${l.ano}-${l.mes_idx}`));
+  const faltantes = mesesPeriodo.filter(([a, m]) => !mesesComDados.has(`${a}-${m}`));
+  const mesesOrd = Object.keys(porMes).sort();
+  const labels = mesesPeriodo.map(([a, m]) => `${MESES[m - 1].slice(0, 3)}/${String(a).slice(2)}`);
+  const dados = mesesPeriodo.map(([a, m]) => mesesComDados.has(`${a}-${m}`) ? Math.round((porMes[`${a}-${m}`] || 0) * 100) / 100 : null);
+
+  const escopo = intencao.congregacao ? ` da congregação ${intencao.congregacao}`
+    : (intencao.conselho ? ` do ${intencao.conselho}` : ' de todo o campo');
+  const nota = per.implicito ? ' (período assumido)' : '';
+  const total = mid === 'saldo'
+    ? (porMes[mesesOrd[mesesOrd.length - 1]] || 0)
+    : Object.values(porMes).reduce((s, v) => s + v, 0);
+
+  let texto = mid === 'saldo'
+    ? `O ${rotulo}${escopo} em ${per.descricao}${nota} era de **${_moeda(total)}**.`
+    : `O total de ${rotulo}${escopo} em ${per.descricao}${nota} foi de **${_moeda(total)}**.`;
+  if (mesesOrd.length > 1 && mid !== 'saldo') {
+    const best = mesesOrd.reduce((a, b) => porMes[a] > porMes[b] ? a : b);
+    const worst = mesesOrd.reduce((a, b) => porMes[a] < porMes[b] ? a : b);
+    const [ba, bm] = best.split('-').map(Number), [pa, pm] = worst.split('-').map(Number);
+    texto += ` Melhor mês: ${MESES[bm - 1]}/${ba} (${_moeda(porMes[best])}). Menor: ${MESES[pm - 1]}/${pa} (${_moeda(porMes[worst])}).`;
+  }
+  if (faltantes.length) texto += ` _Sem lançamentos em: ${faltantes.map(([a, m]) => `${MESES[m - 1].slice(0, 3)}/${a}`).join(', ')}._`;
+  texto += ` _(${linhas.length} lançamentos somados.)_`;
+
+  const tabela = { colunas: ['Período', rotulo], linhas: mesesPeriodo.map(([a, m]) =>
+    [`${MESES[m - 1]}/${a}`, mesesComDados.has(`${a}-${m}`) ? _moeda(porMes[`${a}-${m}`] || 0) : '—']) };
+  tabela.linhas.push([mid === 'saldo' ? 'ÚLTIMO SALDO' : 'TOTAL', _moeda(total)]);
+  const grafico = mesesOrd.length > 1 ? { tipo: 'linha', titulo: `${rotulo} — ${per.descricao}`, labels, datasets: [{ label: rotulo, dados }] } : null;
+
+  let perFala = per.descricao;
+  if (per.ano_ini === per.ano_fim && per.mes_ini === 1 && per.mes_fim === 12 && perFala.startsWith('ano de')) perFala = String(per.ano_fim);
+  return { sucesso: true, tipo: 'total_periodo', texto,
+    fala: `${rotulo}${escopo} em ${perFala}: ${_moeda(total)}.`,
+    total: Math.round(total * 100) / 100, tabela, grafico };
+}
+
+async function _execExtrato(intencao) {
+  const per = intencao.periodo;
+  const linhas = (await _linhasMovimento(per)).filter(l =>
+    _congBate(l.congregacao, intencao.congregacao) && _consBate(l.conselho, intencao.conselho));
+  const alvo = intencao.congregacao || intencao.conselho || 'todo o campo';
+  if (!linhas.length) {
+    return { sucesso: true, tipo: 'sem_dados', texto: `Sem dados de ${alvo} em ${per.descricao}.`, fala: 'Sem dados para o período.', tabela: null, grafico: null };
+  }
+  const entradas = {}, saidas = {}, ordemMes = {};
+  let totE = 0, totS = 0;
+  for (const l of linhas) {
+    for (const [k, v] of Object.entries(l.det_e)) { entradas[k] = (entradas[k] || 0) + _num(v); }
+    for (const [k, v] of Object.entries({ ...l.det_s, ...l.det_d })) { saidas[k] = (saidas[k] || 0) + _num(v); }
+    totE += l.total_entradas; totS += l.total_despesas;
+    ordemMes[`${l.ano}-${l.mes_idx}`] = l.saldo_campo;
+  }
+  const chavesMes = Object.keys(ordemMes).sort();
+  const saldo = chavesMes.length ? ordemMes[chavesMes[chavesMes.length - 1]] : null;
+  const linhasEnt = Object.entries(entradas).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, 'Entrada', _moeda(v)]);
+  const linhasSai = Object.entries(saidas).filter(([, v]) => v).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, 'Saída', _moeda(v)]);
+  const rodape = [['TOTAL DE ENTRADAS', '', _moeda(totE)], ['TOTAL DE SAÍDAS', '', _moeda(totS)]];
+  if (saldo !== null) rodape.push(['SALDO (último fechamento)', '', _moeda(saldo)]);
+  const tabela = { colunas: ['Conta', 'Tipo', 'Valor'], linhas: [...linhasEnt, ...linhasSai, ...rodape] };
+  const texto = `Extrato${intencao.congregacao ? ' da congregação ' + intencao.congregacao : (intencao.conselho ? ' do ' + intencao.conselho : ' de todo o campo')} em ${per.descricao}: **${linhas.length}** fechamentos, **${_moeda(totE)}** em entradas e **${_moeda(totS)}** em saídas.`;
+  const meses = chavesMes;
+  const grafico = meses.length > 1 ? { tipo: 'linha', titulo: `Saldo — ${per.descricao}`, labels: meses.map(k => { const [a, m] = k.split('-'); return `${MESES[+m - 1].slice(0, 3)}/${String(a).slice(2)}`; }), datasets: [{ label: 'Saldo do campo', dados: meses.map(k => Math.round(ordemMes[k] * 100) / 100) }] } : null;
+  return { sucesso: true, tipo: 'extrato', texto, fala: `Extrato de ${alvo}: ${_moeda(totE)} de entradas, ${_moeda(totS)} de saídas.`, tabela, grafico };
+}
+
+async function _execRanking(intencao) {
+  const per = intencao.periodo;
+  const mid = intencao.metrica || 'entradas';
+  const rotulo = METRICAS[mid]?.rotulo || mid;
+  const linhas = await _linhasMovimento(per);
+  const porCong = {};
+  for (const l of linhas) {
+    if (!_consBate(l.conselho, intencao.conselho)) continue;
+    const nome = (l.congregacao || '').trim() || '(sem nome)';
+    porCong[nome] = (porCong[nome] || 0) + _valorMetrica(mid, l);
+  }
+  const itens = Object.entries(porCong).filter(([, v]) => v);
+  if (!itens.length) {
+    return { sucesso: true, tipo: 'sem_dados', texto: `Sem dados de ${rotulo} em ${per.descricao}.`, fala: 'Sem dados para o período.', tabela: null, grafico: null };
+  }
+  const menor = /\b(menos|menor)\b/.test(_norm(intencao.pergunta));
+  const ranking = itens.sort((a, b) => menor ? a[1] - b[1] : b[1] - a[1]).slice(0, 10);
+  const texto = `**Ranking de ${rotulo} em ${per.descricao}:**\n` +
+    ranking.map(([n, v], i) => `${i + 1}º **${n}** — ${_moeda(v)}`).join('\n');
+  const tabela = { colunas: ['#', 'Congregação', rotulo], linhas: ranking.map(([n, v], i) => [i + 1, n, _moeda(v)]) };
+  const grafico = { tipo: 'barra', titulo: `${rotulo} por congregação`, labels: ranking.map(x => x[0]), datasets: [{ label: rotulo, dados: ranking.map(x => Math.round(x[1] * 100) / 100) }] };
+  const [n1, v1] = ranking[0];
+  return { sucesso: true, tipo: 'ranking', texto, fala: `Em primeiro lugar: ${n1} com ${_moeda(v1)}.`, tabela, grafico };
+}
+
+async function _execMembros(intencao) {
+  const ms = (await _membrosAtivos()).filter(_membroAtivo);
+  const filtrados = ms.filter(m =>
+    _congBate(m.congregacao, intencao.congregacao) && _consBate(m.conselho, intencao.conselho));
+  const alvo = intencao.congregacao || intencao.conselho || 'todo o campo';
+  const porCong = {};
+  for (const m of filtrados) porCong[m.congregacao || '—'] = (porCong[m.congregacao || '—'] || 0) + 1;
+  const itens = Object.entries(porCong).sort((a, b) => b[1] - a[1]);
+  const texto = `Há **${filtrados.length}** membros ativos ${intencao.congregacao || intencao.conselho ? `em ${alvo}` : 'no sistema cadastrados'}.`;
+  const tabela = itens.length ? { colunas: ['Congregação', 'Ativos'], linhas: itens.map(([n, v]) => [n, v]) } : null;
+  const grafico = itens.length > 1 ? { tipo: 'barra', titulo: 'Membros ativos por congregação', labels: itens.map(x => x[0]), datasets: [{ label: 'Ativos', dados: itens.map(x => x[1]) }] } : null;
+  return { sucesso: true, tipo: 'membros', texto, fala: `Existem ${filtrados.length} membros ativos.`, tabela, grafico };
+}
+
+async function _execDizimosMembro(intencao) {
+  const busca = _norm(intencao.membro_busca || '');
+  const ms = (await _membrosAtivos()).filter(_membroAtivo);
+  const candidatos = ms.filter(m => {
+    const n = _norm(m.nome);
+    return busca && (n.includes(busca) || busca.split(' ').every(w => n.includes(w)));
+  });
+  if (!candidatos.length) {
+    return { sucesso: true, tipo: 'sem_dados', texto: `Não encontrei membro com nome parecido com "${intencao.membro_busca}".`, fala: 'Membro não encontrado.', tabela: null, grafico: null };
+  }
+  if (candidatos.length > 1) {
+    const lista = candidatos.slice(0, 12).map(m => `dízimos de ${m.nome}`);
+    return { sucesso: true, tipo: 'desambiguacao',
+      texto: `Encontrei **${candidatos.length}** membros parecidos. Qual deles?`,
+      fala: `Encontrei ${candidatos.length} membros. Toque no nome na tela.`,
+      sugestoes: lista, tabela: null, grafico: null };
+  }
+  const mem = candidatos[0];
+  const memId = String(mem.id ?? '').replace(/\D/g, '');
+  const per = intencao.periodo;
+  const anos = new Set(); for (const [a] of _listaMeses(per)) anos.add(a);
+  const lancs = [];
+  for (const a of anos) {
+    for (const r of await _lancamentosAno(a)) {
+      if (String(r.id ?? '').replace(/\D/g, '') !== memId) continue;
+      const mi = MESES.findIndex(m => _norm(m) === _norm(r.mes)) + 1;
+      if (!mi) continue;
+      const ym = (+r.ano || a) * 12 + mi;
+      if (ym >= per.ano_ini * 12 + per.mes_ini && ym <= per.ano_fim * 12 + per.mes_fim) lancs.push(r);
+    }
+  }
+  if (!lancs.length) {
+    return { sucesso: true, tipo: 'sem_dados',
+      texto: `**${mem.nome}** (${mem.congregacao || '—'}) não tem lançamentos em ${per.descricao}.`,
+      fala: 'Sem lançamentos no período.', tabela: null, grafico: null };
+  }
+  const _mi = m => MESES.findIndex(x => _norm(x) === _norm(m));
+  lancs.sort((a, b) => (+a.ano - +b.ano) || (_mi(a.mes) - _mi(b.mes)) || String(a.semana).localeCompare(String(b.semana)));
+  const total = lancs.reduce((s, r) => s + _num(r.valor), 0);
+  const tabela = { colunas: ['Mês', 'Semana', 'Valor', 'Status', 'Destino'],
+    linhas: lancs.map(r => [`${r.mes}/${r.ano}`, r.semana, _moeda(r.valor), r.status || '—', r.destino_congregacao || r.destino_conselho || mem.congregacao || '—']) };
+  const texto = `**${mem.nome}** (${mem.congregacao || '—'}) tem **${lancs.length}** lançamentos em ${per.descricao}, totalizando **${_moeda(total)}**.`;
+  const grafico = { tipo: 'barra', titulo: `Lançamentos — ${mem.nome}`, labels: lancs.map(r => `${String(r.mes).slice(0, 3)}·${r.semana}`), datasets: [{ label: 'Valor', dados: lancs.map(r => _num(r.valor)) }] };
+  return { sucesso: true, tipo: 'dizimos_membro', texto,
+    fala: `${mem.nome} tem ${lancs.length} lançamentos, total ${_moeda(total)}.`, tabela, grafico };
+}
+
+const SUGESTOES_PADRAO = [
+  'Total de entradas da Sede em 2026',
+  'Extrato da Sede em outubro de 2026',
+  'Conta de água da Sede em julho',
+  'Ranking de ofertas por congregação este ano',
+];
+
+function _execSaudacao(intencao) {
+  const sub = intencao.subtipo;
+  const texto = sub === 'agradecimento' ? 'Por nada! Se precisar de mais algum número, é só perguntar.'
+    : sub === 'despedida' ? 'Até mais! Quando quiser consultar algo, é só me chamar.'
+    : `Olá! Sou o **${SIA_NOME}**, assistente do SGE. Posso consultar ofertas, dízimos, despesas, saldos, contas, extratos e membros. Experimente uma das sugestões:`;
+  return { sucesso: true, tipo: 'saudacao', texto, fala: texto.replace(/\*+/g, ''), sugestoes: sub === 'cumprimento' ? SUGESTOES_PADRAO.slice(0, 4) : null, tabela: null, grafico: null };
+}
+
+const _escopoCurto = i => i.congregacao ? `da ${i.congregacao}` : (i.conselho ? `do ${i.conselho}` : 'de todo o campo');
+
+function _chutesIndefinido(intencao) {
+  const sug = [];
+  const mid = intencao.metrica, cong = intencao.congregacao, cons = intencao.conselho, conta = intencao.conta;
+  const esc = _escopoCurto(intencao);
+  if (conta) { sug.push(`${conta.rotulo} ${esc} em 2026`, `${conta.rotulo} de todo o campo em 2026`); }
+  if (mid && ROTULO_M[mid]) {
+    const nm = ROTULO_M[mid];
+    if (cong || cons) sug.push(`Total de ${nm} ${esc} em 2026`, `Extrato ${esc} em 2026`);
+    else sug.push(`Total de ${nm} da Sede em 2026`, `Ranking de ${nm} por congregação este ano`);
+  } else if (cong || cons) {
+    sug.push(`Extrato ${esc} em 2026`, `Ofertas ${esc} este ano`, `Dízimos ${esc} em 2026`);
+  }
+  if (!sug.length) return SUGESTOES_PADRAO.slice(0, 4);
+  return sug.slice(0, 4);
+}
+
+function _sugestoesContextuais(intencao) {
+  const tipo = intencao.tipo, mid = intencao.metrica, esc = _escopoCurto(intencao);
+  const sugs = [];
+  if (intencao.conta) {
+    const atual = _norm(intencao.conta.chave || '');
+    const outras = [['energia', 'e a energia?'], ['agua e esgoto', 'e a conta de água?'], ['telefone e internet', 'e o telefone e internet?']];
+    sugs.push(...outras.filter(([c]) => !atual.includes(c)).map(([, x]) => x).slice(0, 2));
+    sugs.push(`extrato ${esc}`);
+  } else if (tipo === 'total_periodo') {
+    if (mid !== 'dizimos') sugs.push('e os dízimos?');
+    if (mid !== 'ofertas') sugs.push('e as ofertas?');
+    if (intencao.congregacao || intencao.conselho) sugs.push(`extrato ${esc}`);
+    sugs.push(`ranking de ${ROTULO_M[mid] || 'ofertas'} este ano`);
+  } else if (tipo === 'extrato') {
+    sugs.push(`conta de água ${esc}`, `conta de energia ${esc}`, `ofertas ${esc} este ano`);
+  } else if (tipo === 'ranking') {
+    sugs.push(`${ROTULO_M[mid] || 'ofertas'} da Sede este ano`, 'e os dízimos?');
+  } else if (tipo === 'membros') {
+    sugs.push('membros da Sede', 'extrato da Sede em 2026');
+  } else if (tipo === 'dizimos_membro') {
+    sugs.push('e em outro mês?', intencao.congregacao ? `extrato ${esc} em 2026` : 'extrato da Sede em 2026');
+  }
+  return sugs.slice(0, 4);
+}
+
+function _execIndefinido(intencao, tentativa) {
+  if (tentativa >= 3) {
+    return { sucesso: false, tipo: 'indefinido',
+      texto: 'Vamos de outro jeito: me diga **o quê** (ofertas, dízimos, conta de água, extrato, membros…), **de quem** (Sede, Filadélfia, Conselho 2…) e **quando** (mês/ano).',
+      fala: 'Me diga o quê, de quem e quando.', sugestoes: SUGESTOES_PADRAO.slice(0, 3), tabela: null, grafico: null };
+  }
+  if (tentativa === 2) {
+    return { sucesso: false, tipo: 'indefinido',
+      texto: 'Ainda não consegui entender. Eu respondo sobre **ofertas, dízimos, despesas, saldos, contas analíticas, extratos e membros** — veja os exemplos:',
+      fala: 'Ainda não entendi. Tente um dos exemplos.', sugestoes: SUGESTOES_PADRAO.slice(0, 4), tabela: null, grafico: null };
+  }
+  const chutes = _chutesIndefinido(intencao);
+  const padrao = chutes === SUGESTOES_PADRAO.slice(0, 4) || chutes.every(s => SUGESTOES_PADRAO.includes(s));
+  return { sucesso: false, tipo: 'indefinido',
+    texto: padrao
+      ? 'Não entendi essa. Eu respondo sobre **ofertas, dízimos, despesas, saldos e membros** — tente algo como os exemplos abaixo.'
+      : 'Não entendi direito — mas acho que você quis algo assim. É uma dessas? Toque na opção ou reformule a pergunta:',
+    fala: padrao ? 'Não entendi a pergunta. Tente um dos exemplos na tela.' : 'Acho que você quis uma dessas opções na tela. Confere?',
+    sugestoes: chutes, tabela: null, grafico: null };
+}
+
+/* ---------- contexto ---------- */
+const RE_CONTINUACAO = /^\s*(e\b|e ai|agora|tambem|no |na |nos |em |de |do |da |para |mesmo|igual|ja |e o |e a |e os |e as )/;
+const SIA_CTX = { ultimo: null, falhas: 0 };
+
+function _mesclarContexto(intencao, ctx) {
+  if (!ctx) return intencao;
+  if (intencao.tipo === 'indefinido' && ctx.tipo) intencao.tipo = ctx.tipo;
+  const tf = intencao.tipo;
+  const slots = ['metrica', 'congregacao', 'conselho'];
+  if (tf === 'dizimos_membro') slots.push('membro_busca');
+  if (tf === 'total_periodo') slots.push('conta');
+  for (const s of slots) if (!intencao[s] && ctx[s]) intencao[s] = ctx[s];
+  if ((!intencao.periodo || intencao.periodo.implicito) && ctx.periodo) intencao.periodo = ctx.periodo;
+  intencao.herdado = true;
+  intencao.confianca = Math.max(intencao.confianca || 0, 0.7);
+  return intencao;
+}
+
+/* ---------- orquestrador ---------- */
+async function perguntar(texto) {
+  let intencao = await interpretar(texto);
+  const t = _norm(texto);
+  const ehCont = RE_CONTINUACAO.test(t) || t.split(' ').length <= 3;
+  const achouAlgo = !!(intencao.metrica || intencao.congregacao || intencao.conselho || intencao.conta ||
+    intencao.membro_busca || (intencao.periodo && !intencao.periodo.implicito) ||
+    ['ranking', 'extrato', 'membros', 'comparativo'].includes(intencao.tipo));
+  if (SIA_CTX.ultimo && achouAlgo && ehCont && !['saudacao', 'vazio'].includes(intencao.tipo)) {
+    intencao = _mesclarContexto(intencao, SIA_CTX.ultimo);
+  }
+
+  let resposta;
+  try {
+    if (intencao.tipo === 'vazio') resposta = _execIndefinido(intencao, SIA_CTX.falhas);
+    else if (intencao.tipo === 'saudacao') resposta = _execSaudacao(intencao);
+    else if (intencao.tipo === 'indefinido') resposta = _execIndefinido(intencao, ++SIA_CTX.falhas);
+    else if (intencao.tipo === 'extrato') resposta = await _execExtrato(intencao);
+    else if (intencao.tipo === 'ranking') resposta = await _execRanking(intencao);
+    else if (intencao.tipo === 'membros') resposta = await _execMembros(intencao);
+    else if (intencao.tipo === 'dizimos_membro') resposta = await _execDizimosMembro(intencao);
+    else resposta = await _execTotalPeriodo(intencao);
+  } catch (e) {
+    resposta = { sucesso: false, tipo: 'erro', texto: 'Deu erro ao consultar os dados — tenta de novo.', fala: 'Erro na consulta.', tabela: null, grafico: null };
+  }
+
+  if (['indefinido', 'saudacao', 'desambiguacao'].includes(intencao.tipo) || !resposta.sucesso) {
+    /* não guarda contexto de falhas */
+  } else {
+    SIA_CTX.falhas = 0;
+    SIA_CTX.ultimo = { tipo: intencao.tipo, metrica: intencao.metrica, congregacao: intencao.congregacao,
+      conselho: intencao.conselho, membro_busca: intencao.membro_busca, conta: intencao.conta,
+      periodo: intencao.periodo };
+  }
+
+  const naoRec = intencao.congregacao_nao_reconhecida;
+  if (naoRec && resposta.texto) resposta.texto += ` _(Não reconheci a congregação "${naoRec}" — considerei todo o campo.)_`;
+  if (resposta.sucesso && !resposta.sugestoes) resposta.sugestoes = _sugestoesContextuais(intencao);
+
+  const conf = +intencao.confianca || 0;
+  if (resposta.sucesso && conf >= 0.5 && conf < 0.78 && resposta.texto && !['saudacao', 'sem_dados'].includes(resposta.tipo)) {
+    const alvoTxt = intencao.congregacao || intencao.conselho || 'todo o campo';
+    let rot = 'consulta';
+    if (intencao.tipo === 'extrato') rot = 'extrato';
+    else if (intencao.tipo === 'dizimos_membro') rot = `dízimos de ${intencao.membro_busca || 'membro'}`;
+    else rot = (intencao.conta?.rotulo) || ROTULO_M[intencao.metrica] || (METRICAS[intencao.metrica]?.rotulo) || 'consulta';
+    resposta.texto = `_Entendi: **${rot}** de **${alvoTxt}** em **${intencao.periodo?.descricao || '?'}** — se não era isso, toque numa alternativa._\n\n` + resposta.texto;
+    const alt = [];
+    if (intencao.congregacao && rot !== 'consulta') alt.push(`${rot} de todo o campo em 2026`);
+    if (ROTULO_M[intencao.metrica]) alt.push(`extrato ${_escopoCurto(intencao)} em 2026`);
+    if (alt.length) resposta.sugestoes = [...alt, ...(resposta.sugestoes || []).slice(0, 2)];
+  }
+  resposta.intencao = intencao;
+  resposta.herdado = !!intencao.herdado;
+  return resposta;
+}
+
+/* ============================================================
+   GATE — só Carlos Daniel vê a opção
+   ============================================================ */
+function siaAutorizado() {
+  try {
+    const nome = _norm(sessao()?.usuario?.nome || '');
+    return DONOS.some(d => nome.includes(_norm(d)));
+  } catch (e) { return false; }
+}
+function siaAtivo() { return siaAutorizado() && localStorage.getItem(LS_ATIVO) === '1'; }
+function siaAlternar() {
+  const novo = !siaAtivo();
+  localStorage.setItem(LS_ATIVO, novo ? '1' : '0');
+  siaRenderFab();
+  siaRenderMenuItem();
+  if (!novo) siaFechar();
+  if (typeof toast === 'function') toast(novo ? `${SIA_NOME} ativado — botão flutuante visível.` : `${SIA_NOME} desativado.`);
+}
+
+/* ---------- UI ---------- */
+let _uiPronta = false;
+function _injCss() {
+  if (document.getElementById('sia-css')) return;
+  const st = document.createElement('style');
+  st.id = 'sia-css';
+  st.textContent = `
+  #sia-fab{position:fixed;right:14px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:70;
+    width:52px;height:52px;border-radius:50%;border:none;cursor:pointer;
+    background:linear-gradient(135deg,var(--color-primary),var(--color-primary-hover,var(--color-primary)));
+    color:#fff;display:flex;align-items:center;justify-content:center;
+    box-shadow:0 8px 24px -6px var(--card-glow,rgba(0,0,0,.35));
+    animation:siaFloat 3.2s ease-in-out infinite;transition:transform .18s ease}
+  #sia-fab:active{transform:scale(.92)}
+  @keyframes siaFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+  #sia-fab .sia-dot{position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;
+    background:#34d399;border:2px solid var(--bg-surface,#fff)}
+  #sia-panel{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;justify-content:flex-end}
+  #sia-panel .sia-back{position:absolute;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(2px)}
+  #sia-panel .sia-sheet{position:relative;height:78vh;max-height:78vh;border-radius:22px 22px 0 0;
+    background:var(--bg-surface);border:1px solid var(--border-color);display:flex;flex-direction:column;
+    overflow:hidden;box-shadow:0 -20px 60px -20px rgba(0,0,0,.5);animation:siaUp .28s cubic-bezier(.2,.8,.3,1)}
+  @keyframes siaUp{from{transform:translateY(40px);opacity:0}to{transform:translateY(0);opacity:1}}
+  .sia-msg{display:flex;margin:8px 10px}
+  .sia-msg.sia-user{justify-content:flex-end}
+  .sia-bolha{max-width:86%;padding:9px 12px;border-radius:16px;font-size:12.5px;line-height:1.5;
+    background:var(--bg-main);border:1px solid var(--border-color);color:var(--text-main)}
+  .sia-user .sia-bolha{background:var(--color-primary);color:#fff;border-color:transparent}
+  .sia-bolha b{font-weight:700}
+  .sia-tab{width:100%;border-collapse:collapse;font-size:10.5px;margin-top:8px}
+  .sia-tab th{text-align:left;padding:4px 6px;border-bottom:1px solid var(--border-color);
+    font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted)}
+  .sia-tab td{padding:4px 6px;border-bottom:1px solid var(--border-color)}
+  .sia-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .sia-chip{padding:5px 10px;border-radius:999px;border:1px solid var(--border-color);
+    background:var(--bg-card,var(--bg-main));font-size:10.5px;cursor:pointer;color:var(--text-main)}
+  .sia-chip:active{border-color:var(--color-primary);color:var(--color-primary)}
+  .sia-typing i{width:6px;height:6px;border-radius:50%;background:var(--text-muted);display:inline-block;
+    margin:0 1.5px;animation:siaType 1s infinite}
+  .sia-typing i:nth-child(2){animation-delay:.15s}.sia-typing i:nth-child(3){animation-delay:.3s}
+  @keyframes siaType{0%,100%{opacity:.3;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+  .sia-canvas-box{margin-top:8px;height:150px;position:relative}`;
+  document.head.appendChild(st);
+}
+
+function siaRenderFab() {
+  let fab = document.getElementById('sia-fab');
+  if (!siaAtivo()) { if (fab) fab.remove(); return; }
+  if (!fab) {
+    _injCss();
+    fab = document.createElement('button');
+    fab.id = 'sia-fab';
+    fab.type = 'button';
+    fab.title = SIA_NOME + ' — assistente do SGE';
+    fab.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles text-lg"></i><span class="sia-dot"></span>';
+    fab.onclick = siaAbrir;
+    document.body.appendChild(fab);
+  }
+}
+
+function siaRenderMenuItem() {
+  const menu = document.getElementById('menu-engrenagem');
+  if (!menu) return;
+  let item = document.getElementById('sia-menu-item');
+  if (!siaAutorizado()) { if (item) item.remove(); return; }
+  if (!item) {
+    item = document.createElement('div');
+    item.id = 'sia-menu-item';
+    item.className = 'theme-option-item px-3.5 py-2.5 rounded-xl flex items-center gap-2.5 text-xs font-medium cursor-pointer';
+    const contaSec = [...menu.querySelectorAll('div')].find(d => d.textContent.trim() === 'Sistema');
+    if (contaSec) menu.insertBefore(item, contaSec); else menu.appendChild(item);
+    item.onclick = () => { if (typeof fecharMenuEngrenagem === 'function') fecharMenuEngrenagem(); siaAlternar(); };
+  }
+  const on = siaAtivo();
+  item.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles text-[12px]" style="color:${on ? 'var(--color-primary)' : 'var(--text-muted)'}"></i>
+    ${on ? 'Desativar' : 'Ativar'} ${SIA_NOME} · assistente`;
+}
+
+function siaAbrir() {
+  if (!siaAtivo()) return;
+  _injCss();
+  if (document.getElementById('sia-panel')) return;
+  const p = document.createElement('div');
+  p.id = 'sia-panel';
+  p.innerHTML = `
+    <div class="sia-back" onclick="siaFechar()"></div>
+    <div class="sia-sheet">
+      <div class="flex items-center gap-2.5 px-4 py-3 border-b" style="border-color:var(--border-color)">
+        <div class="w-8 h-8 rounded-xl flex items-center justify-center text-white" style="background:linear-gradient(135deg,var(--color-primary),var(--color-primary-hover,var(--color-primary)))">
+          <i class="fa-solid fa-wand-magic-sparkles text-sm"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="text-xs font-bold">${SIA_NOME} <span class="font-normal opacity-60">· assistente do SGE</span></p>
+          <p class="text-[9px]" style="color:var(--text-muted)">consulta ofertas, dízimos, contas, extratos e membros</p>
+        </div>
+        <button type="button" class="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer" style="color:var(--text-muted)" onclick="siaLimparContexto()" title="Limpar contexto">
+          <i class="fa-solid fa-eraser text-sm"></i>
+        </button>
+        <button type="button" class="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer" style="color:var(--text-muted)" onclick="siaFechar()" title="Fechar">
+          <i class="fa-solid fa-xmark text-base"></i>
+        </button>
+      </div>
+      <div id="sia-msgs" class="flex-1 overflow-y-auto pb-2" style="overscroll-behavior:contain"></div>
+      <div class="px-3 pb-3 pt-2 border-t" style="border-color:var(--border-color);padding-bottom:calc(12px + env(safe-area-inset-bottom))">
+        <div class="flex items-center gap-2">
+          <button id="sia-mic" type="button" class="w-10 h-10 rounded-xl border flex items-center justify-center cursor-pointer shrink-0" style="border-color:var(--border-color);color:var(--text-muted);background:var(--bg-main)" title="Falar">
+            <i class="fa-solid fa-microphone text-sm"></i>
+          </button>
+          <input id="sia-inp" type="text" placeholder="Pergunte ao ${SIA_NOME}…" autocomplete="off"
+            class="flex-1 h-10 px-3.5 rounded-xl border text-xs outline-none" style="border-color:var(--border-color);background:var(--bg-main);color:var(--text-main)">
+          <button type="button" class="w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer shrink-0 text-white" style="background:var(--color-primary)" onclick="siaEnviar()">
+            <i class="fa-solid fa-paper-plane text-sm"></i>
+          </button>
+        </div>
+      </div>
+    </div>`;
+  document.body.appendChild(p);
+  document.getElementById('sia-inp').addEventListener('keydown', e => { if (e.key === 'Enter') siaEnviar(); });
+  _initMic();
+  if (!_uiPronta) {
+    _uiPronta = true;
+    _addMsg({ sucesso: true, tipo: 'saudacao',
+      texto: `Olá! Sou o **${SIA_NOME}**. Pergunte sobre ofertas, dízimos, contas, extratos ou membros — posso seguir a conversa ("e em outubro?", "e os dízimos?").`,
+      sugestoes: SUGESTOES_PADRAO });
+  }
+}
+function siaFechar() { document.getElementById('sia-panel')?.remove(); }
+function siaLimparContexto() { SIA_CTX.ultimo = null; SIA_CTX.falhas = 0; if (typeof toast === 'function') toast('Contexto do ' + SIA_NOME + ' limpo.'); }
+
+const _md = s => String(s || '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+  .replace(/_(.+?)_/g, '<i class="opacity-70 text-[11px]">$1</i>')
+  .replace(/\n/g, '<br>');
+
+function _addMsg(resp, ehUser) {
+  const box = document.getElementById('sia-msgs'); if (!box) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'sia-msg' + (ehUser ? ' sia-user' : '');
+  const b = document.createElement('div');
+  b.className = 'sia-bolha';
+  b.innerHTML = _md(typeof resp === 'string' ? resp : resp.texto);
+  if (!ehUser && resp && resp.tabela && resp.tabela.linhas?.length) {
+    const tb = document.createElement('table'); tb.className = 'sia-tab';
+    tb.innerHTML = '<thead><tr>' + resp.tabela.colunas.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>' +
+      resp.tabela.linhas.slice(0, 40).map(l => '<tr>' + l.map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</tbody>';
+    b.appendChild(tb);
+  }
+  if (!ehUser && resp && resp.grafico && typeof Chart !== 'undefined') {
+    const box2 = document.createElement('div'); box2.className = 'sia-canvas-box';
+    const cv = document.createElement('canvas'); box2.appendChild(cv); b.appendChild(box2);
+    setTimeout(() => {
+      try {
+        const cor = getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim() || '#b98c3f';
+        new Chart(cv, { type: resp.grafico.tipo === 'linha' ? 'line' : 'bar',
+          data: { labels: resp.grafico.labels, datasets: resp.grafico.datasets.map(d => ({ label: d.label, data: d.dados, borderColor: cor, backgroundColor: cor + '55', tension: .3, fill: resp.grafico.tipo === 'linha' })) },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { font: { size: 9 } } }, y: { ticks: { font: { size: 9 } } } } } });
+      } catch (e) {}
+    }, 30);
+  }
+  if (!ehUser && resp && resp.sugestoes?.length) {
+    const chips = document.createElement('div'); chips.className = 'sia-chips';
+    resp.sugestoes.forEach(s => {
+      const c = document.createElement('button'); c.type = 'button'; c.className = 'sia-chip';
+      c.innerHTML = '<i class="fa-solid fa-arrow-right mr-1 opacity-60"></i>' + s;
+      c.onclick = () => { siaEnviarTexto(s); };
+      chips.appendChild(c);
+    });
+    b.appendChild(chips);
+  }
+  if (!ehUser && resp && resp.herdado) {
+    const meta = document.createElement('div');
+    meta.className = 'text-[9px] mt-1.5 opacity-50';
+    meta.innerHTML = '<i class="fa-solid fa-arrow-rotate-left mr-1"></i>contexto anterior';
+    b.appendChild(meta);
+  }
+  wrap.appendChild(b);
+  box.appendChild(wrap);
+  box.scrollTop = box.scrollHeight;
+  return b;
+}
+
+let _falando = null;
+function _falar(txt) {
+  try {
+    if (!('speechSynthesis' in window) || !txt) return;
+    speechSynthesis.cancel();
+    const vozes = speechSynthesis.getVoices().filter(v => /^pt/i.test(v.lang));
+    const voz = vozes.find(v => /natural|online|neural/i.test(v.name)) || vozes[0];
+    const limpo = txt.replace(/\*+/g, '').replace(/_/g, '');
+    limpo.split(/(?<=[.!?:;])\s+/).filter(Boolean).forEach(frase => {
+      const u = new SpeechSynthesisUtterance(frase);
+      if (voz) u.voice = voz;
+      u.rate = 1.08; u.pitch = 1.05; u.lang = 'pt-BR';
+      _falando = u;
+      speechSynthesis.speak(u);
+    });
+  } catch (e) {}
+}
+
+let _rec = null;
+function _initMic() {
+  const btn = document.getElementById('sia-mic'); if (!btn) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { btn.style.opacity = '.35'; btn.title = 'Voz não disponível neste aparelho'; return; }
+  btn.onclick = () => {
+    try {
+      if (_rec) { _rec.stop(); _rec = null; return; }
+      _rec = new SR();
+      _rec.lang = 'pt-BR'; _rec.interimResults = false; _rec.maxAlternatives = 1;
+      btn.style.color = '#ef4444';
+      _rec.onresult = ev => { const inp = document.getElementById('sia-inp'); if (inp) { inp.value = ev.results[0][0].transcript; siaEnviar(); } };
+      _rec.onend = () => { btn.style.color = 'var(--text-muted)'; _rec = null; };
+      _rec.onerror = () => { btn.style.color = 'var(--text-muted)'; _rec = null; };
+      _rec.start();
+    } catch (e) { if (typeof toast === 'function') toast('Reconhecimento de voz indisponível — digite a pergunta.'); }
+  };
+}
+
+let _enviando = false;
+async function siaEnviar() {
+  const inp = document.getElementById('sia-inp');
+  const txt = (inp?.value || '').trim();
+  if (!txt || _enviando) return;
+  inp.value = '';
+  await _perguntarEResponder(txt);
+}
+function siaEnviarTexto(txt) { _perguntarEResponder(txt); }
+async function _perguntarEResponder(txt) {
+  if (_enviando) return;
+  _enviando = true;
+  _addMsg(txt, true);
+  const box = document.getElementById('sia-msgs');
+  const tp = document.createElement('div');
+  tp.className = 'sia-msg'; tp.innerHTML = '<div class="sia-bolha sia-typing"><i></i><i></i><i></i></div>';
+  box?.appendChild(tp); if (box) box.scrollTop = box.scrollHeight;
+  try {
+    const resp = await perguntar(txt);
+    tp.remove();
+    _addMsg(resp, false);
+    if (resp.fala) _falar(resp.fala);
+  } catch (e) {
+    tp.remove();
+    _addMsg({ texto: 'Erro de conexão — verifique a internet e tente de novo.' }, false);
+  }
+  _enviando = false;
+}
+
+/* ---------- boot / hooks ---------- */
+function _hookMenu() {
+  /* toggleMenuEngrenagem é declarada no script inline do index.html — só
+     existe depois do parse; por isso o hook é feito aqui, na hora do boot. */
+  if (typeof toggleMenuEngrenagem === 'function' && !toggleMenuEngrenagem._sia) {
+    const orig = toggleMenuEngrenagem;
+    window.toggleMenuEngrenagem = function () { orig(); siaRenderMenuItem(); };
+    window.toggleMenuEngrenagem._sia = true;
+  }
+}
+function siaBoot() {
+  _hookMenu();
+  siaRenderMenuItem();
+  siaRenderFab();
+}
+
+window.siaAlternar = siaAlternar;
+window.siaAbrir = siaAbrir;
+window.siaFechar = siaFechar;
+window.siaEnviar = siaEnviar;
+window.siaEnviarTexto = siaEnviarTexto;
+window.siaLimparContexto = siaLimparContexto;
+window.siaBoot = siaBoot;
+window.SIA = { perguntar, autorizado: siaAutorizado, ativo: siaAtivo, nome: SIA_NOME };
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', siaBoot);
+else siaBoot();
+/* quando a sessão muda (login/logout), reavalia */
+setInterval(() => {
+  if (siaAutorizado() || document.getElementById('sia-fab') || document.getElementById('sia-menu-item')) siaBoot();
+}, 4000);
+
+})();
