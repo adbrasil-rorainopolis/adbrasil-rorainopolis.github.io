@@ -4435,7 +4435,12 @@ function prestRenderLista(){
 window.prestEditar = function(nomeCong){
   const l = prestLinhas().find(x => x.nome === nomeCong);
   if (!l) return;
-  if (_prestBloqueada() && !(typeof sgeEhAdmin === 'function' && sgeEhAdmin())){ toast('Semana bloqueada — edição liberada só no desktop.'); return; }
+  if (_prestBloqueada()){
+    toast((typeof sgeEhAdmin === 'function' && sgeEhAdmin())
+      ? 'Semana bloqueada — reabra pelo cadeado para lançar.'
+      : 'Semana bloqueada — edição liberada só na semana aberta.');
+    return;
+  }
   const old = el('prest-sheet'); if (old) old.remove();
   const sh = document.createElement('div');
   sh.id = 'prest-sheet';
