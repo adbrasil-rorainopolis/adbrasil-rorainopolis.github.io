@@ -342,6 +342,9 @@ async function interpretar(texto) {
       /\b(membros|dizimistas)\b.*\b(tem|existem|ha|cadastrados|ativos)\b/.test(t)) {
     intencao.tipo = 'membros'; intencao.metrica = 'membros';
   } else if (/\bquem (mais |menos )?(dizim\w*|contribu\w*|ofert\w*)\b/.test(t) ||
+      /\b(que|quais)\s+(mais|menos)\s+(dizim\w*|contribu\w*|ofert\w*)\b/.test(t) ||
+      /\b(irm\w+|irmaos?|dizimistas?|membros?|obreiros?)\s+(que\s+)?(mais|menos)\s+(dizim\w*|contribu\w*|ofert\w*|fieis|assiduos?)\b/.test(t) ||
+      /\brol\s+de\s+dizimistas?\b/.test(t) ||
       /\bquem (parou|deixou|esta sem|nao esta|ta sem)\b/.test(t) ||
       /\b(dizimistas?\s+)?(mais\s+fieis|mais\s+assiduos?|fidelidade\s+dos\s+dizimistas)\b/.test(t) ||
       /\b(novos?\s+dizimistas|dizimistas\s+novos)\b/.test(t) ||
@@ -351,6 +354,7 @@ async function interpretar(texto) {
     intencao.tipo = 'dizimistas_analise';
     if (/\b(parou|pararam|deixou|deixaram|ausentes|inativos?|sumiu|sumiram|esta sem|nao esta|ta sem)\b/.test(t)) intencao.diz_sub = 'ausentes';
     else if (/\b(novos?)\b/.test(t)) intencao.diz_sub = 'novos';
+    else if (/\bmenos\b/.test(t)) intencao.diz_sub = 'menos';
     else intencao.diz_sub = 'fieis';
     intencao.metrica = 'dizimos';
   } else if (/\branking\b/.test(t) || /\bquais congregac/.test(t) ||
@@ -892,6 +896,20 @@ async function _execDizimistasAnalise(intencao) {
   const descYm = ym => ym > 0 ? `${MESES[(ym % 12 || 12) - 1]}/${Math.floor((ym - 1) / 12)}` : '—';
   const mesesPer = _listaMeses(per).length;
   const ini = per.ano_ini * 12 + per.mes_ini, fim = per.ano_fim * 12 + per.mes_fim;
+  /* meses dentro da janela — 'fieis jan a jul' não pode contar outubro */
+  for (const s of Object.values(stats)) {
+    s.mesesPer = [...s.meses].filter(y => y >= ini && y <= fim).length;
+    s.totalPer = 0;
+  }
+  for (const a of anos) {
+    for (const r of await _lancamentosAno(a)) {
+      const id = String(r.id ?? '').replace(/\D/g, '');
+      const s = stats[id]; if (!s) continue;
+      const mi = MESES.findIndex(x => _norm(x) === _norm(r.mes)) + 1; if (!mi) continue;
+      const ym = (+r.ano || a) * 12 + mi;
+      if (ym >= ini && ym <= fim) s.totalPer += _num(r.valor);
+    }
+  }
   let itens, colunas, linhas, titulo;
   if (sub === 'ausentes') {
     /* contribuía antes mas está há 2+ meses sem lançar (recorte: último mês com dados) */
@@ -907,11 +925,18 @@ async function _execDizimistasAnalise(intencao) {
     titulo = `Novos dizimistas em ${per.descricao} — ${escopo}`;
     colunas = ['Nome', 'Congregação', 'Desde', 'Meses', 'Total'];
     linhas = itens.map(s => [s.m.nome, s.m.congregacao || '—', descYm(s.primeiro), s.meses.size, _moeda(s.total)]);
+  } else if (sub === 'menos') {
+    itens = Object.values(stats).filter(s => s.mesesPer > 0)
+      .sort((a, b) => (a.mesesPer - b.mesesPer) || (a.totalPer - b.totalPer)).slice(0, 15);
+    titulo = `Dizimistas que menos contribuíram em ${per.descricao} — ${escopo}`;
+    colunas = ['#', 'Nome', 'Congregação', `Meses (de ${mesesPer})`, 'Total'];
+    linhas = itens.map((s, i) => [i + 1, s.m.nome, s.m.congregacao || '—', s.mesesPer, _moeda(s.totalPer)]);
   } else {
-    itens = Object.values(stats).sort((a, b) => (b.meses.size - a.meses.size) || (b.total - a.total)).slice(0, 15);
+    itens = Object.values(stats).filter(s => s.mesesPer > 0)
+      .sort((a, b) => (b.mesesPer - a.mesesPer) || (b.totalPer - a.totalPer)).slice(0, 15);
     titulo = `Dizimistas mais fiéis em ${per.descricao} — ${escopo}`;
     colunas = ['#', 'Nome', 'Congregação', `Meses (de ${mesesPer})`, 'Total'];
-    linhas = itens.map((s, i) => [i + 1, s.m.nome, s.m.congregacao || '—', s.meses.size, _moeda(s.total)]);
+    linhas = itens.map((s, i) => [i + 1, s.m.nome, s.m.congregacao || '—', s.mesesPer, _moeda(s.totalPer)]);
   }
   if (!itens.length) {
     return { sucesso: true, tipo: 'sem_dados',
@@ -921,9 +946,9 @@ async function _execDizimistasAnalise(intencao) {
   const texto = `**${titulo}:**\n` + itens.slice(0, 10).map((s, i) =>
     sub === 'ausentes' ? `• **${s.m.nome}** — último: ${descYm(s.ultimo)}`
     : sub === 'novos' ? `• **${s.m.nome}** — desde ${descYm(s.primeiro)} (${_moeda(s.total)})`
-    : `${i + 1}º **${s.m.nome}** — ${s.meses.size}/${mesesPer} meses · ${_moeda(s.total)}`).join('\n');
-  const grafico = sub === 'fieis' && itens.length > 1
-    ? { tipo: 'barra', titulo: 'Meses contribuídos', labels: itens.slice(0, 10).map(s => s.m.nome.split(' ').slice(0, 2).join(' ')), datasets: [{ label: 'Meses', dados: itens.slice(0, 10).map(s => s.meses.size) }] }
+    : `${i + 1}º **${s.m.nome}** — ${s.mesesPer}/${mesesPer} meses · ${_moeda(s.totalPer)}`).join('\n');
+  const grafico = ['fieis', 'menos'].includes(sub) && itens.length > 1
+    ? { tipo: 'barra', titulo: 'Meses contribuídos', labels: itens.slice(0, 10).map(s => s.m.nome.split(' ').slice(0, 2).join(' ')), datasets: [{ label: 'Meses', dados: itens.slice(0, 10).map(s => s.mesesPer) }] }
     : null;
   return { sucesso: true, tipo: 'dizimistas_analise', texto,
     fala: `${itens.length} dizimistas encontrados. Primeiro: ${itens[0].m.nome}.`,
