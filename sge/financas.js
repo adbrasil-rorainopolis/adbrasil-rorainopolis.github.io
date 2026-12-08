@@ -9235,8 +9235,10 @@ window.dfMudarSub = function(sub){
 
 /* ============ Painel Energia — congregação × mês ============
    Detecta conta de energia não paga / não lançada: grade das últimas
-   N competências, célula vazia = suspeita. Fonte: detalhes_despesas_
-   operacionais do movimento (mesma chave 'Energia' da DRE). */
+   N competências, célula vazia = suspeita. Fonte: chave 'Energia' em
+   detalhes_saidas_repasses do movimento (despesas fixas do Excel vão
+   junto dos repasses). Linhas 'FECHAMENTO DO MÊS' repetem o total —
+   excluídas para não dobrar. */
 const DEN_EXC = ['assembleia geral', 'obreiros'];
 const DEN_NORM = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const _denEhEnergia = k => /\b(energia|luz|eletricidade|forca)\b/.test(DEN_NORM(k));
@@ -9277,8 +9279,10 @@ async function denCarregar(){
     `<button onclick="denMudarPeriodo(${n})" class="flex-1 py-2 rounded-xl text-[10px] font-bold cursor-pointer transition" style="background:${denPeriodo === n ? '#d97706' : 'var(--bg-card)'};color:${denPeriodo === n ? '#fff' : 'var(--text-main)'};border:${denPeriodo === n ? 'none' : '1px solid var(--border-color)'}">${n} meses</button>`).join('');
   const meses = _denMeses(denPeriodo);
   const congs = await _denCongregacoes();
-  /* grade[cong][mesKey] = valor da energia no mês */
-  const grade = {}; congs.forEach(c => { grade[c.nome] = {}; });
+  /* grade[cong][mesKey] = valor da energia no mês; congCanon resolve
+     variações de nome do movimento (acento/caixa) pro nome canônico */
+  const grade = {}; const congCanon = {};
+  congs.forEach(c => { grade[c.nome] = {}; congCanon[cf(c.nome)] = c.nome; congCanon[cfq(c.nome)] = c.nome; });
   let erro = null;
   for (const m of meses){
     let linhas = [];
@@ -9287,14 +9291,19 @@ async function denCarregar(){
       linhas = res?.movimentos || res?.registros || res?.dados || res?.linhas || [];
     } catch(e){ erro = e.message; break; }
     linhas.forEach(r => {
+      if (/fechamento/i.test(String(r.aba || ''))) return;
       const cong = (r.congregacao || r.nome_congregacao || '').trim();
-      if (!cong || !grade[cong]) return;
+      if (!cong) return;
+      const nomeCanon = congCanon[cf(cong)] || congCanon[cfq(cong)];
+      if (!nomeCanon || !grade[nomeCanon]) return;
       let v = 0;
-      Object.entries(r.detalhes_despesas_operacionais || {}).forEach(([k, val]) => {
-        if (_denEhEnergia(k)) v += Number(val) || 0;
+      [r.detalhes_saidas_repasses, r.detalhes_despesas_operacionais].forEach(det => {
+        Object.entries(det || {}).forEach(([k, val]) => {
+          if (_denEhEnergia(k)) v += Number(val) || 0;
+        });
       });
       const key = m.ano + '-' + m.mes;
-      grade[cong][key] = (grade[cong][key] || 0) + v;
+      grade[nomeCanon][key] = (grade[nomeCanon][key] || 0) + v;
     });
   }
   denCache = { meses, congs, grade, erro };
@@ -9340,7 +9349,7 @@ function denRender(){
         <tbody>${linhasHtml}</tbody>
       </table>
     </div>
-    <p class="text-[9px] opacity-50 px-1">Valores em R$ · fonte: movimento financeiro (detalhes de despesas operacionais) · congregações excluídas: Assembleia Geral e Obreiros.</p>`;
+    <p class="text-[9px] opacity-50 px-1">Valores em R$ · fonte: movimento financeiro (saídas — despesas fixas e repasses) · congregações excluídas: Assembleia Geral e Obreiros.</p>`;
 }
 
 window.dflCarregar = async function(){
