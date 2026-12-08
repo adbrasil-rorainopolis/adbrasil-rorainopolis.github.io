@@ -9179,6 +9179,11 @@ window.dfRenderTela = async function(){
         </div>
         <p class="text-[9px] opacity-60 leading-relaxed">Célula <span class="text-red-400 font-bold">vazia</span> = possível boleto não pago ou não lançado no movimento. Toque no mês para rever.</p>
         <div class="flex gap-1.5" id="den-periodos"></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><span class="text-[9px] font-bold uppercase opacity-60 block mb-1">Conselho</span><select id="den-conselho" onchange="denMudarFiltro()" class="w-full px-2 py-1.5 rounded-lg border text-xs" style="background:var(--bg-input);border-color:var(--border-color);color:var(--text-main)"></select></div>
+          <div><span class="text-[9px] font-bold uppercase opacity-60 block mb-1">Congregação</span><select id="den-congregacao" onchange="denMudarFiltro()" class="w-full px-2 py-1.5 rounded-lg border text-xs" style="background:var(--bg-input);border-color:var(--border-color);color:var(--text-main)"></select></div>
+        </div>
+        <button onclick="denCopiarImagem()" class="w-full py-2.5 rounded-xl text-white text-xs font-bold cursor-pointer" style="background:#b45309"><i class="fa-solid fa-image mr-1"></i> Copiar espelho em imagem</button>
       </div>
       <div id="den-corpo"></div>
     </div>
@@ -9279,6 +9284,19 @@ async function denCarregar(){
     `<button onclick="denMudarPeriodo(${n})" class="flex-1 py-2 rounded-xl text-[10px] font-bold cursor-pointer transition" style="background:${denPeriodo === n ? '#d97706' : 'var(--bg-card)'};color:${denPeriodo === n ? '#fff' : 'var(--text-main)'};border:${denPeriodo === n ? 'none' : '1px solid var(--border-color)'}">${n} meses</button>`).join('');
   const meses = _denMeses(denPeriodo);
   const congs = await _denCongregacoes();
+  /* filtros conselho/congregação */
+  const selCons = el('den-conselho'), selCong = el('den-congregacao');
+  if (selCons && !selCons.options.length){
+    const conselhos = [...new Set(congs.map(c => c.conselho))];
+    selCons.innerHTML = `<option value="">Todo o campo</option>` + conselhos.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    selCons.value = denFiltro.conselho;
+  }
+  if (selCong){
+    const alvo = congs.filter(c => !denFiltro.conselho || c.conselho === denFiltro.conselho);
+    selCong.innerHTML = `<option value="">Todas</option>` + alvo.map(c => `<option value="${esc(c.nome)}">${esc(c.nome)}</option>`).join('');
+    selCong.value = alvo.some(c => c.nome === denFiltro.congregacao) ? denFiltro.congregacao : '';
+    denFiltro.congregacao = selCong.value;
+  }
   /* grade[cong][mesKey] = valor da energia no mês; congCanon resolve
      variações de nome do movimento (acento/caixa) pro nome canônico */
   const grade = {}; const congCanon = {};
@@ -9313,33 +9331,86 @@ async function denCarregar(){
 window.denMudarPeriodo = function(n){
   denPeriodo = n; denCache = null; denCarregar();
 };
+const denFiltro = { conselho: '', congregacao: '' };
+window.denMudarFiltro = function(){
+  const selCons = el('den-conselho'), selCong = el('den-congregacao');
+  denFiltro.conselho = selCons?.value || '';
+  /* trocar de conselho zera congregação e repopula a lista */
+  if (selCons && selCong && selCons.dataset._v !== denFiltro.conselho){
+    selCons.dataset._v = denFiltro.conselho;
+    const alvo = (denCache?.congs || []).filter(c => !denFiltro.conselho || c.conselho === denFiltro.conselho);
+    selCong.innerHTML = `<option value="">Todas</option>` + alvo.map(c => `<option value="${esc(c.nome)}">${esc(c.nome)}</option>`).join('');
+    selCong.value = '';
+  }
+  denFiltro.congregacao = selCong?.value || '';
+  denRender();
+};
+/* escopo atual → lista de congregações visíveis (usado no render e na imagem) */
+function _denCongsVisiveis(){
+  const congs = denCache?.congs || [];
+  return congs.filter(c =>
+    (!denFiltro.conselho || c.conselho === denFiltro.conselho) &&
+    (!denFiltro.congregacao || c.nome === denFiltro.congregacao));
+}
+function _denEscopoTexto(){
+  if (denFiltro.congregacao) return denFiltro.congregacao;
+  if (denFiltro.conselho) return `Conselho ${denFiltro.conselho}`;
+  return 'Campo inteiro';
+}
 
 function denRender(){
   const corpo = el('den-corpo');
   if (!corpo || !denCache) return;
-  const { meses, congs, grade, erro } = denCache;
+  const { meses, grade, erro } = denCache;
   if (erro){
     corpo.innerHTML = `<p class="text-center text-xs py-8 text-red-500">${esc(erro)}</p>`;
     return;
   }
   const mesKeys = meses.map(m => m.ano + '-' + m.mes);
+  const congs = _denCongsVisiveis();
   /* totais e pendências */
   let pendentes = 0;
-  const linhasHtml = congs.map(c => {
-    const vals = mesKeys.map(k => grade[c.nome][k] || 0);
-    const zeros = vals.filter(v => v <= 0.004).length;
-    pendentes += zeros;
-    const cells = vals.map((v, i) => {
+  let miolo = '';
+  if (congs.length === 1){
+    /* congregação única → layout vertical: competência por linha */
+    const c = congs[0];
+    const rows = meses.map((m, i) => {
+      const v = grade[c.nome][mesKeys[i]] || 0;
       const vazio = v <= 0.004;
-      return `<td class="text-center py-2 px-1.5 text-[10px] ${vazio ? 'bg-red-500/10' : ''}" style="border-left:1px solid var(--border-color)" title="${esc(c.nome)} · ${meses[i].rotulo}">${vazio ? '<span class="text-red-400 font-bold">—</span>' : `<span class="font-bold" style="color:var(--text-main)">${v.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>`}</td>`;
+      if (vazio) pendentes++;
+      return `<tr class="border-t" style="border-color:var(--border-color)">
+        <td class="py-2.5 px-3 text-[11px] font-bold" style="color:var(--text-main)">${m.mes} ${m.ano}</td>
+        <td class="py-2.5 px-3 text-[11px] text-right font-bold ${vazio ? 'text-red-400' : ''}" style="color:${vazio ? '' : 'var(--text-main)'};border-left:1px solid var(--border-color)">${vazio ? '—' : 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+        <td class="py-2.5 px-3 text-[9px] font-black uppercase" style="border-left:1px solid var(--border-color)">${vazio ? '<span class="text-red-400">Suspeita</span>' : '<span class="text-emerald-500">Lançada</span>'}</td>
+      </tr>`;
+    }).reverse().join('');
+    miolo = `
+    <div class="border rounded-2xl overflow-x-auto" style="background:var(--bg-card);border-color:var(--border-color)">
+      <table class="w-full">
+        <thead><tr class="border-b" style="border-color:var(--border-color)">
+          <th class="text-left py-2 px-3 text-[9px] font-black uppercase tracking-widest" style="color:var(--text-muted)">Competência</th>
+          <th class="text-right py-2 px-3 text-[9px] font-black uppercase tracking-widest" style="color:var(--text-muted);border-left:1px solid var(--border-color)">Energia</th>
+          <th class="text-left py-2 px-3 text-[9px] font-black uppercase tracking-widest" style="color:var(--text-muted);border-left:1px solid var(--border-color)">Situação</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <p class="text-[9px] opacity-50 px-1">${esc(c.nome)} · ${esc(c.conselho)} · meses mais recentes primeiro.</p>`;
+  } else {
+    const linhasHtml = congs.map(c => {
+      const vals = mesKeys.map(k => grade[c.nome][k] || 0);
+      const zeros = vals.filter(v => v <= 0.004).length;
+      pendentes += zeros;
+      const cells = vals.map((v, i) => {
+        const vazio = v <= 0.004;
+        return `<td class="text-center py-2 px-1.5 text-[10px] ${vazio ? 'bg-red-500/10' : ''}" style="border-left:1px solid var(--border-color)" title="${esc(c.nome)} · ${meses[i].rotulo}">${vazio ? '<span class="text-red-400 font-bold">—</span>' : `<span class="font-bold" style="color:var(--text-main)">${v.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>`}</td>`;
+      }).join('');
+      const badge = zeros ? `<span class="ml-1.5 px-1.5 py-0.5 rounded-md text-[8px] font-black bg-red-500/20 text-red-400">${zeros} pend.</span>` : '';
+      return `<tr class="border-t" style="border-color:var(--border-color)">
+        <td class="py-2 px-2.5 text-[10px] font-bold whitespace-nowrap" style="color:var(--text-main)">${esc(c.nome)}${badge}<span class="block text-[8px] font-normal opacity-50">${esc(c.conselho)}</span></td>${cells}
+      </tr>`;
     }).join('');
-    const badge = zeros ? `<span class="ml-1.5 px-1.5 py-0.5 rounded-md text-[8px] font-black bg-red-500/20 text-red-400">${zeros} pend.</span>` : '';
-    return `<tr class="border-t" style="border-color:var(--border-color)">
-      <td class="py-2 px-2.5 text-[10px] font-bold whitespace-nowrap" style="color:var(--text-main)">${esc(c.nome)}${badge}<span class="block text-[8px] font-normal opacity-50">${esc(c.conselho)}</span></td>${cells}
-    </tr>`;
-  }).join('');
-  el('den-pendentes').innerHTML = pendentes ? `<span class="text-red-400">${pendentes} mês(es) sem lançamento</span>` : `<span class="text-emerald-400">tudo lançado</span>`;
-  corpo.innerHTML = `
+    miolo = `
     <div class="border rounded-2xl overflow-x-auto" style="background:var(--bg-card);border-color:var(--border-color)">
       <table class="w-full" style="min-width:${140 + meses.length * 64}px">
         <thead><tr class="border-b" style="border-color:var(--border-color)">
@@ -9350,7 +9421,141 @@ function denRender(){
       </table>
     </div>
     <p class="text-[9px] opacity-50 px-1">Valores em R$ · fonte: movimento financeiro (saídas — despesas fixas e repasses) · congregações excluídas: Assembleia Geral e Obreiros.</p>`;
+  }
+  if (!congs.length) miolo = '<p class="text-center text-xs py-8 opacity-60">Nenhuma congregação no filtro.</p>';
+  el('den-pendentes').innerHTML = pendentes ? `<span class="text-red-400">${pendentes} mês(es) sem lançamento</span>` : `<span class="text-emerald-400">tudo lançado</span>`;
+  corpo.innerHTML = miolo;
 }
+
+/* ============ Espelho em imagem (canvas → clipboard/share/download) ============ */
+window.denCopiarImagem = async function(){
+  if (!denCache){ toast('Carregue o painel primeiro.'); return; }
+  const { meses, grade } = denCache;
+  const mesKeys = meses.map(m => m.ano + '-' + m.mes);
+  const congs = _denCongsVisiveis();
+  if (!congs.length){ toast('Nenhuma congregação no filtro.'); return; }
+  const S = 3; /* escala 3x = imagem nítida em tela de celular/impressão */
+  const cor = {
+    bg: '#ffffff', head: '#111827', headTx: '#fbbf24', sub: '#6b7280',
+    txt: '#111827', mut: '#9ca3af', linha: '#d1d5db', zebra: '#f9fafb',
+    ruim: '#dc2626', ruimBg: '#fef2f2', ok: '#059669',
+  };
+  const F = (px, w) => `${w || 400} ${px}px -apple-system, 'Segoe UI', Roboto, sans-serif`;
+  const cv = document.createElement('canvas');
+  const ctx = cv.getContext('2d');
+  /* ---- medidas do layout ---- */
+  const pad = 28, headH = 108, footH = 56, rowH = 34, thH = 38;
+  const vertical = congs.length === 1;
+  let colW, W, nRows;
+  const titulo = vertical
+    ? ['Competência', 'Energia (R$)', 'Situação']
+    : ['Congregação', ...meses.map(m => m.rotulo)];
+  if (vertical){
+    colW = [210, 150, 130]; nRows = meses.length;
+    W = pad * 2 + colW.reduce((a, b) => a + b, 0);
+  } else {
+    /* largura da coluna nome: mede o maior texto */
+    ctx.font = F(13, 700);
+    const nomeMax = Math.max(...congs.map(c => ctx.measureText(c.nome).width)) + 26;
+    colW = [Math.max(150, Math.min(300, nomeMax)), ...meses.map(() => 92)];
+    nRows = congs.length;
+    W = pad * 2 + colW.reduce((a, b) => a + b, 0);
+  }
+  const tblTop = headH + 18;
+  const H = tblTop + thH + nRows * rowH + footH + pad;
+  cv.width = W * S; cv.height = H * S;
+  ctx.scale(S, S);
+  const fmtV = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  /* ---- fundo + cabeçalho timbrado ---- */
+  ctx.fillStyle = cor.bg; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = cor.head; ctx.fillRect(0, 0, W, headH);
+  ctx.fillStyle = cor.headTx; ctx.font = F(11, 800); ctx.textAlign = 'center';
+  ctx.fillText('AD BRASIL — CAMPO DE RORAINÓPOLIS/RR', W / 2, 34);
+  ctx.fillStyle = '#f8fafc'; ctx.font = F(20, 800);
+  ctx.fillText('ESPELHO DE ENERGIA ELÉTRICA', W / 2, 62);
+  ctx.fillStyle = cor.sub; ctx.font = F(11, 400);
+  const perTxt = `${meses[0].mes} a ${meses[meses.length - 1].mes} de ${meses[meses.length - 1].ano}`;
+  ctx.fillText(`${_denEscopoTexto()} · ${perTxt} · célula vazia = possível boleto não pago/não lançado`, W / 2, 86);
+  /* ---- cabeçalho da tabela ---- */
+  let x = pad;
+  ctx.textAlign = 'left';
+  titulo.forEach((t, i) => {
+    ctx.fillStyle = cor.mut; ctx.font = F(10, 800);
+    const lbl = t.toUpperCase();
+    if (i === 0 || (vertical && i === 2)) ctx.fillText(lbl, x + 10, tblTop + 24);
+    else {
+      ctx.textAlign = vertical ? 'right' : 'center';
+      ctx.fillText(lbl, vertical ? x + colW[i] - 10 : x + colW[i] / 2, tblTop + 24);
+      ctx.textAlign = 'left';
+    }
+    x += colW[i];
+  });
+  ctx.strokeStyle = cor.txt; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(pad, tblTop + thH); ctx.lineTo(W - pad, tblTop + thH); ctx.stroke();
+  /* ---- linhas ---- */
+  const linhasImg = vertical
+    ? meses.map((m, i) => ({ a: `${m.mes} ${m.ano}`, b: grade[congs[0].nome][mesKeys[i]] || 0 })).reverse()
+    : congs.map(c => ({ a: c.nome, vals: mesKeys.map(k => grade[c.nome][k] || 0) }));
+  linhasImg.forEach((L, ri) => {
+    const y = tblTop + thH + ri * rowH;
+    if (ri % 2) { ctx.fillStyle = cor.zebra; ctx.fillRect(pad, y, W - pad * 2, rowH); }
+    x = pad;
+    if (vertical){
+      const vazio = L.b <= 0.004;
+      if (vazio){ ctx.fillStyle = cor.ruimBg; ctx.fillRect(pad, y, W - pad * 2, rowH); }
+      ctx.fillStyle = cor.txt; ctx.font = F(12, 700);
+      ctx.fillText(L.a, x + 10, y + 22); x += colW[0];
+      ctx.textAlign = 'right';
+      ctx.fillStyle = vazio ? cor.ruim : cor.txt; ctx.font = F(12, 700);
+      ctx.fillText(vazio ? '—' : fmtV(L.b), x + colW[1] - 10, y + 22); x += colW[1];
+      ctx.textAlign = 'left';
+      ctx.fillStyle = vazio ? cor.ruim : cor.ok; ctx.font = F(10, 800);
+      ctx.fillText(vazio ? '⚠ SUSPEITA' : '✔ LANÇADA', x + 10, y + 22);
+      ctx.strokeStyle = cor.linha; ctx.lineWidth = .8;
+      [colW[0], colW[0] + colW[1]].forEach(cx => { ctx.beginPath(); ctx.moveTo(pad + cx, y); ctx.lineTo(pad + cx, y + rowH); ctx.stroke(); });
+    } else {
+      ctx.fillStyle = cor.txt; ctx.font = F(11.5, 700);
+      ctx.fillText(L.a.length > 34 ? L.a.slice(0, 33) + '…' : L.a, x + 10, y + 22); x += colW[0];
+      L.vals.forEach((v, ci) => {
+        const vazio = v <= 0.004;
+        if (vazio){ ctx.fillStyle = cor.ruimBg; ctx.fillRect(x, y, colW[ci + 1], rowH); }
+        ctx.textAlign = 'center';
+        ctx.fillStyle = vazio ? cor.ruim : cor.txt; ctx.font = F(11, vazio ? 800 : 600);
+        ctx.fillText(vazio ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 0 }), x + colW[ci + 1] / 2, y + 22);
+        x += colW[ci + 1];
+      });
+      ctx.textAlign = 'left';
+      ctx.strokeStyle = cor.linha; ctx.lineWidth = .8;
+      let vx = pad; colW.forEach(w => { vx += w; ctx.beginPath(); ctx.moveTo(vx, y); ctx.lineTo(vx, y + rowH); ctx.stroke(); });
+    }
+    ctx.strokeStyle = cor.linha; ctx.lineWidth = .6;
+    ctx.beginPath(); ctx.moveTo(pad, y + rowH); ctx.lineTo(W - pad, y + rowH); ctx.stroke();
+  });
+  /* ---- rodapé ---- */
+  const fy = H - footH + 18;
+  ctx.fillStyle = cor.sub; ctx.font = F(10, 400); ctx.textAlign = 'center';
+  ctx.fillText(`Gerado em ${new Date().toLocaleString('pt-BR')} · fonte: movimento financeiro (despesas fixas/repasses)`, W / 2, fy);
+  ctx.fillStyle = cor.mut; ctx.font = F(9, 600);
+  ctx.fillText('SGE — AD BRASIL · Rorainópolis/RR', W / 2, fy + 18);
+  /* ---- saída: clipboard → share → download ---- */
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+  if (!blob){ toast('Não consegui gerar a imagem.'); return; }
+  const nome = `espelho-energia-${Date.now()}.png`;
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    toast('Imagem copiada — cole no WhatsApp ou onde quiser.'); return;
+  } catch(e){}
+  try {
+    const file = new File([blob], nome, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })){
+      await navigator.share({ files: [file], title: 'Espelho de Energia' }); return;
+    }
+  } catch(e){ if (e?.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = nome; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Imagem baixada.');
+};
 
 window.dflCarregar = async function(){
   const corpo = el('dfl-corpo');
