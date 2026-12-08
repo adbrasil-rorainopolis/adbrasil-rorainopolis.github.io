@@ -760,6 +760,9 @@ async function interpretar(texto) {
       intencao.tipo = 'ranking_repasses';
     } else if (/\brepasses?\s+(vs\.?|x|versus|contra)\s+(despesas?|gastos?|operacionais?|contas?)\b/.test(t)) {
       intencao.tipo = 'repasse_vs_op';
+    } else if (!intencao.conta && /\brepasses?\b/.test(t)) {
+      /* "e os repasses?", "repasses de outubro" → quebra das saídas */
+      intencao.tipo = 'detalhe_saidas';
     }
   }
 
@@ -1979,6 +1982,23 @@ function _execIndefinido(intencao, tentativa) {
   }
   const chutes = _chutesIndefinido(intencao);
   const padrao = chutes.every(s => SUGESTOES_PADRAO.includes(s));
+  /* se falhou mas a conversa tem um assunto ativo, oferece continuações dele —
+     é o caso "conversei sobre energia e ela se perdeu" */
+  const topico = SIA_CTX.ultimo && (SIA_CTX.ultimo.conta?.rotulo ||
+    (SIA_CTX.ultimo.membro_busca) ||
+    (SIA_CTX.ultimo.metrica && (ROTULO_M[SIA_CTX.ultimo.metrica] || METRICAS[SIA_CTX.ultimo.metrica]?.rotulo)));
+  if (topico && SIA_CTX.ultimo) {
+    const sugs = [];
+    if (SIA_CTX.ultimo.conta) sugs.push(`média de ${SIA_CTX.ultimo.conta.rotulo}`, `${SIA_CTX.ultimo.conta.rotulo} por congregação`, `${SIA_CTX.ultimo.conta.rotulo} em 2026`);
+    else if (SIA_CTX.ultimo.membro_busca) sugs.push(`dízimos de ${SIA_CTX.ultimo.membro_busca} este ano`, `ofertas de ${SIA_CTX.ultimo.membro_busca}`);
+    else if (SIA_CTX.ultimo.metrica) sugs.push(`${topico} por congregação`, `média de ${topico}`, `extrato de ${topico}`);
+    if (sugs.length) {
+      return { sucesso: false, tipo: 'indefinido',
+        texto: `Não entendi essa parte — mas ainda estamos falando de **${topico}**? Se sim, tenta assim:`,
+        fala: `Não entendi — ainda falamos de ${topico}?`,
+        sugestoes: sugs.slice(0, 3), tabela: null, grafico: null };
+    }
+  }
   return { sucesso: false, tipo: 'indefinido',
     texto: padrao
       ? 'Não entendi essa. Eu respondo sobre **ofertas, dízimos, despesas, saldos e membros**.'
@@ -1989,15 +2009,26 @@ function _execIndefinido(intencao, tentativa) {
 
 /* ---------- contexto ---------- */
 const RE_CONTINUACAO = /^\s*(e\b|e ai|agora|tambem|no |na |nos |em |de |do |da |para |mesmo|igual|ja |e o |e a |e os |e as )/;
-const SIA_CTX = { ultimo: null, falhas: 0 };
+/* memória RAM da conversa: ultimo = última intenção, historico = últimas 8 */
+const SIA_CTX = { ultimo: null, falhas: 0, historico: [] };
 
 function _mesclarContexto(intencao, ctx) {
   if (!ctx) return intencao;
   if (intencao.tipo === 'indefinido' && ctx.tipo) intencao.tipo = ctx.tipo;
   const tf = intencao.tipo;
-  const slots = ['metrica', 'congregacao', 'conselho'];
+  const slots = ['metrica'];
+  /* escopo (congregação/conselho) NÃO herda quando a pergunta abre assunto
+     novo com período próprio — "quem parou de dizimar em 2026" não pode
+     ficar preso na congregação da pergunta anterior */
+  const assuntoNovo = (intencao.conta && intencao.conta.chave !== ctx.conta?.chave) ||
+    (intencao.membro_busca && _norm(intencao.membro_busca) !== _norm(ctx.membro_busca || '')) ||
+    (intencao.metrica && ctx.metrica && intencao.metrica !== ctx.metrica) ||
+    (intencao.diz_sub && ctx.diz_sub && intencao.diz_sub !== ctx.diz_sub) ||
+    (intencao.cad_sub && ctx.cad_sub && intencao.cad_sub !== ctx.cad_sub) ||
+    (intencao.listar_todos && !ctx.listar_todos);
+  const perNovo = intencao.periodo && !intencao.periodo.implicito;
+  if (!(assuntoNovo && perNovo)) slots.push('congregacao', 'conselho');
   if (tf === 'dizimos_membro') slots.push('membro_busca');
-  if (tf === 'total_periodo') slots.push('conta');
   if (tf === 'dizimistas_analise') slots.push('diz_sub', 'diz_top', 'listar_todos');
   if (tf === 'comparativo') slots.push('comp_sub');
   if (tf === 'cadastro_membros') slots.push('cad_sub');
@@ -2005,10 +2036,23 @@ function _mesclarContexto(intencao, ctx) {
   if (tf === 'dizimos_membro' || tf === 'contato_membro') slots.push('membro_busca');
   if (tf === 'maior_item') slots.push('maior_lado', 'maior_menor');
   if (tf === 'ranking_contas') slots.push('rc_lado', 'rc_n');
-  if (tf === 'pct_conta' || tf === 'total_periodo') slots.push('conta');
+  if (tf === 'pct_conta') slots.push('conta');
   if (tf === 'ticket_medio') slots.push('tk_sub');
   for (const s of slots) if (!intencao[s] && ctx[s]) intencao[s] = ctx[s];
-  if ((!intencao.periodo || intencao.periodo.implicito) && ctx.periodo) intencao.periodo = ctx.periodo;
+  /* conta analítica: só herda quando a pergunta não abre um assunto de métrica
+     novo — "e os repasses?" depois de falar de "energia" NÃO pode virar
+     "repasses de energia". Herda em "e a média?", "em novembro?", "e na sede?" */
+  if (!intencao.conta && ctx.conta &&
+      (!intencao.metrica || intencao.metrica === 'conta_livre' || intencao.metrica === ctx.metrica)) {
+    intencao.conta = ctx.conta;
+  }
+  /* período: herda só se o da pergunta é implícito; filtro de SEMANAS não
+     atravessa pra pergunta que já trouxe entidade própria (recomeço) */
+  const temProprio = !!(intencao.congregacao || intencao.conselho || intencao.conta ||
+    intencao.membro_busca || intencao.metrica || intencao.diz_sub || intencao.cad_sub || intencao.listar_todos);
+  if ((!intencao.periodo || intencao.periodo.implicito) && ctx.periodo) {
+    if (!(temProprio && ctx.periodo.semanas)) intencao.periodo = ctx.periodo;
+  }
   intencao.herdado = true;
   intencao.confianca = Math.max(intencao.confianca || 0, 0.7);
   return intencao;
@@ -2026,14 +2070,17 @@ async function perguntar(texto) {
 
   let intencao = await interpretar(texto);
   const t = _norm(texto);
-  const ehCont = RE_CONTINUACAO.test(t) || t.split(' ').length <= 3;
+  /* continuação: conectivo, pergunta curta, ou pergunta cujo tipo/slots já
+     casou o interpretar mas está incompleta (herda só o que falta) */
+  const ehCont = RE_CONTINUACAO.test(t) || t.split(' ').length <= 6;
   const achouAlgo = !!(intencao.metrica || intencao.congregacao || intencao.conselho || intencao.conta ||
     intencao.membro_busca || (intencao.periodo && !intencao.periodo.implicito) ||
     ['ranking', 'extrato', 'membros', 'comparativo', 'dizimistas_analise', 'despesas_fixas', 'cadastro_membros',
      'maior_item', 'ranking_contas', 'pct_conta', 'ranking_saldo', 'contas_zeradas',
      'conta_crescimento', 'ticket_medio', 'proporcao', 'detalhe_entradas',
      'detalhe_saidas', 'arrecadacao_semana', 'ranking_repasses', 'repasse_vs_op'].includes(intencao.tipo));
-  if (SIA_CTX.ultimo && achouAlgo && ehCont && !['saudacao', 'vazio'].includes(intencao.tipo)) {
+  if (SIA_CTX.ultimo && ehCont && (achouAlgo || RE_CONTINUACAO.test(t) || intencao.media) &&
+      !['saudacao', 'vazio'].includes(intencao.tipo)) {
     intencao = _mesclarContexto(intencao, SIA_CTX.ultimo);
   }
 
@@ -2044,7 +2091,7 @@ async function perguntar(texto) {
         ? { ...SIA_CTX.ultima_resp }
         : { sucesso: true, tipo: 'sem_dados', texto: 'Ainda não respondi nada nessa conversa pra repetir.', fala: 'Nada pra repetir ainda.', tabela: null, grafico: null };
     } else if (intencao.tipo === 'cancelar') {
-      SIA_CTX.ultimo = null; SIA_CTX.pendentes = null; SIA_CTX.falhas = 0;
+      SIA_CTX.ultimo = null; SIA_CTX.pendentes = null; SIA_CTX.falhas = 0; SIA_CTX.historico = [];
       try { speechSynthesis.cancel(); } catch (e) {}
       resposta = { sucesso: true, tipo: 'saudacao', texto: 'Feito — parei e limpei o contexto. Pode perguntar outra coisa.', fala: 'Pronto.', tabela: null, grafico: null };
     } else if (intencao.acao === 'log') resposta = _execExportLog();
@@ -2090,7 +2137,7 @@ async function perguntar(texto) {
   else if (resposta.tipo === 'sem_dados') _siaLog('sem_dados', { pergunta: texto, entendeu: intencao.tipo });
   else if (resposta.sucesso && (+intencao.confianca || 0) < 0.5) _siaLog('confianca_baixa', { pergunta: texto, conf: intencao.confianca, entendeu: intencao.tipo });
 
-  if (intencao.subtipo === 'despedida') { SIA_CTX.ultimo = null; SIA_CTX.pendentes = null; }
+  if (intencao.subtipo === 'despedida') { SIA_CTX.ultimo = null; SIA_CTX.pendentes = null; SIA_CTX.historico = []; }
   if (resposta.tipo === 'desambiguacao' && resposta.sugestoes?.length) SIA_CTX.pendentes = resposta.sugestoes;
   else if (resposta.tipo !== 'desambiguacao') SIA_CTX.pendentes = null;
 
@@ -2106,6 +2153,8 @@ async function perguntar(texto) {
       membro_busca2: intencao.membro_busca2, destino_pessoa: intencao.destino_pessoa,
       maior_lado: intencao.maior_lado, maior_menor: intencao.maior_menor,
       rc_lado: intencao.rc_lado, rc_n: intencao.rc_n, tk_sub: intencao.tk_sub };
+    /* memória da conversa — guarda as últimas 8 intenções resolvidas */
+    SIA_CTX.historico = [...(SIA_CTX.historico || []), { ...SIA_CTX.ultimo, pergunta: texto }].slice(-8);
   }
 
   const naoRec = intencao.congregacao_nao_reconhecida;
@@ -2308,7 +2357,7 @@ function siaAquecer() {
   try { _membrosAtivos(); } catch (e) {}
 }
 function siaFechar() { _pararGravacao(false); document.getElementById('sia-panel')?.remove(); }
-function siaLimparContexto() { SIA_CTX.ultimo = null; SIA_CTX.falhas = 0; if (typeof toast === 'function') toast('Contexto do ' + SIA_NOME + ' limpo.'); }
+function siaLimparContexto() { SIA_CTX.ultimo = null; SIA_CTX.falhas = 0; SIA_CTX.historico = []; if (typeof toast === 'function') toast('Contexto do ' + SIA_NOME + ' limpo.'); }
 
 const _md = s => String(s || '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;')
