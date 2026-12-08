@@ -273,90 +273,84 @@ const ALIAS_CONG = { sede: 'Sede', 'sede central': 'Sede', set: 'Sede', sete: 'S
 const MAPA_UI = [
   /* --- módulos --- */
   { mod: 'dashboard', nome: 'Panorama Geral', desc: 'tela inicial — versículo, saudação e resumos do seu perfil',
-    chaves: ['panorama', 'panorama geral', 'inicio', 'tela inicial', 'home', 'versiculo', 'versiculo do momento', 'resumo do campo', 'cartao de congregacoes', 'tela principal'] },
+    chaves: ['panorama', 'panorama geral', 'inicio', 'tela inicial', 'home', 'versiculo', 'versiculo do momento', 'resumo do campo', 'cartao de congregacoes', 'tela principal', 'pagina inicial', 'tela de entrada', 'visao geral', 'o painel', 'painel principal', 'dashboard', 'comeco', 'tela de inicio', 'resumo geral', 'minha tela inicial', 'voltar pro inicio', 'voltar ao inicio', 'pagina do versiculo'] },
   { mod: 'gestao', nome: 'Gestão Unificada', desc: 'cruzamentos, análise do mês e relatórios gerenciais',
-    chaves: ['gestao', 'gestao unificada', 'inteligencia financeira', 'gestao financeira'] },
+    chaves: ['gestao', 'gestao unificada', 'inteligencia financeira', 'gestao financeira', 'administracao', 'gestao do campo', 'area de gestao', 'parte de gestao', 'analise gerencial', 'painel gerencial', 'modulo de gestao', 'gerenciamento', 'administrar', 'gestao da igreja'] },
   { mod: 'financeiro', nome: 'Financeiro & Tesouraria', desc: 'caixa, movimento e prestação de contas',
-    chaves: ['financeiro', 'tesouraria', 'caixa da igreja', 'modulo financeiro'] },
+    chaves: ['financeiro', 'tesouraria', 'caixa da igreja', 'modulo financeiro', 'o caixa', 'parte financeira', 'controle de caixa', 'movimento financeiro', 'financeiro do campo', 'financeiro da igreja', 'o financeiro', 'area financeira', 'setor financeiro', 'caixa do campo', 'dinheiro da igreja', 'fluxo do caixa', 'a tesouraria', 'departamento financeiro'] },
   { mod: 'dizimistas', nome: 'Dizimistas (módulo)', desc: 'rol, frequência, lançamentos e livro de dizimistas',
-    chaves: ['modulo de dizimistas', 'modulo dizimistas', 'area de dizimistas', 'tela de dizimistas'] },
+    chaves: ['modulo de dizimistas', 'modulo dizimistas', 'area de dizimistas', 'tela de dizimistas', 'os dizimistas', 'a tela dos dizimistas', 'parte dos dizimistas', 'controle de dizimistas', 'gestao de dizimistas', 'dizimistas modulo', 'os irmãos dizimistas'] },
   { mod: 'secretaria', nome: 'Secretaria & Espiritual', desc: 'relatório espiritual do campo',
-    chaves: ['secretaria', 'relatorio espiritual', 'espiritual', 'batismo', 'batismos', 'batizados', 'relatorio de batismo', 'novos convertidos', 'alunos ebd'] },
+    chaves: ['secretaria', 'relatorio espiritual', 'espiritual', 'batismo', 'batismos', 'batizados', 'relatorio de batismo', 'novos convertidos', 'alunos ebd', 'a secretaria', 'secretaria do campo', 'secretaria da igreja', 'parte espiritual', 'relatorio de membresia', 'membresia', 'atas', 'ata', 'documentos da secretaria', 'cartas de transferencia', 'carta de transferencia', 'certificado de batismo', 'certificados', 'rol de membros', 'estatistica espiritual', 'estatisticas'] },
   { mod: 'missoes', nome: 'Missões', desc: 'hub de missões e pontos de pregação',
-    chaves: ['missoes', 'hub de missoes', 'missionario', 'missionarios', 'pontos de pregacao', 'ponto de pregacao', 'evangelismo', 'evangelizacao'] },
+    chaves: ['missoes', 'hub de missoes', 'missionario', 'missionarios', 'pontos de pregacao', 'ponto de pregacao', 'evangelismo', 'evangelizacao', 'obra missionaria', 'campanha missionaria', 'area de missoes', 'departamento de missoes', 'pregacao', 'campo missionario', 'frente missionaria'] },
   { mod: 'contabil', nome: 'Módulo Contábil', desc: 'demonstrativos e DRE — administradores',
-    chaves: ['contabil', 'contabilidade', 'dre', 'balanco', 'demonstrativo', 'demonstracao do resultado', 'livro caixa', 'razao contabil'] },
+    chaves: ['contabil', 'contabilidade', 'dre', 'balanco', 'demonstrativo', 'demonstracao do resultado', 'livro caixa', 'razao contabil', 'o contabil', 'a contabilidade', 'parte contabil', 'demonstrativos', 'balancete', 'livro razao', 'razao', 'livro diario', 'escrituracao', 'resultado do exercicio', 'dre do campo'] },
   { mod: 'acessos', nome: 'Acessos & Permissões', desc: 'usuários, permissões e dispositivos autorizados',
-    chaves: ['acessos', 'permissoes', 'gestao de usuarios', 'usuarios do sistema', 'lista de usuarios', 'dispositivos autorizados', 'aparelhos conectados', 'controle de acesso', 'matriz de permissoes'] },
+    chaves: ['acessos', 'permissoes', 'gestao de usuarios', 'usuarios do sistema', 'lista de usuarios', 'dispositivos autorizados', 'aparelhos conectados', 'controle de acesso', 'matriz de permissoes', 'permissoes de usuario', 'usuarios e senhas', 'cadastro de usuarios', 'quem acessa', 'aparelhos liberados', 'dispositivos', 'liberar acesso', 'bloquear acesso', 'senhas do sistema', 'acesso dos irmaos', 'quem pode acessar'] },
   { mod: 'comunidade', nome: 'Comunidade', desc: 'mural e avisos da comunidade',
-    chaves: ['comunidade', 'mural', 'avisos', 'postagens', 'feed'] },
+    chaves: ['comunidade', 'mural', 'avisos', 'postagens', 'feed', 'a comunidade', 'mural de avisos', 'quadro de avisos', 'recados', 'noticias', 'comunicados', 'publicacoes', 'postar aviso', 'aviso da igreja'] },
   { mod: 'membro_financeiro', nome: 'Meu Financeiro (Portal do Membro)', desc: 'contribuições pessoais do membro logado',
-    chaves: ['meu financeiro', 'minhas contribuicoes', 'meus dizimos', 'portal do membro', 'modo membro', 'minhas ofertas'] },
-  { mod: 'membro_estudos', nome: 'Estudos (Portal do Membro)', chaves: ['estudos', 'licoes ebd', 'licao', 'licoes', 'estudo biblico'], desc: 'lições e estudos do membro' },
+    chaves: ['meu financeiro', 'minhas contribuicoes', 'meus dizimos', 'portal do membro', 'modo membro', 'minhas ofertas', 'minha contribuicao', 'minha area', 'meu perfil financeiro', 'minhas doacoes', 'quanto eu dei', 'quanto eu dizimei', 'meu extrato', 'meu historico'] },
+  { mod: 'membro_estudos', nome: 'Estudos (Portal do Membro)', chaves: ['estudos', 'licoes ebd', 'licao', 'licoes', 'estudo biblico', 'estudo', 'licao da ebd', 'licoes da ebd', 'revista da ebd', 'a revista', 'revista', 'estudo da semana', 'estudo da licao', 'comentario da licao', 'licao dominical'], desc: 'lições e estudos do membro' },
   /* --- financeiro: abas (finAba) --- */
   { mod: 'financeiro', aba: 'relatorio', nome: 'Envio de Caixa', desc: 'fechamento e envio do relatório semanal da congregação',
-    chaves: ['envio de caixa', 'relatorio de caixa', 'enviar relatorio', 'fechamento semanal', 'prestacao semanal', 'novo relatorio', 'relatorio semanal', 'prestacao de contas semanal'] },
+    chaves: ['envio de caixa', 'relatorio de caixa', 'enviar relatorio', 'fechamento semanal', 'prestacao semanal', 'novo relatorio', 'relatorio semanal', 'prestacao de contas semanal', 'enviar caixa', 'fechar a semana', 'fechamento de caixa', 'envio semanal', 'relatorio da congregacao', 'relatorio da semana', 'mandar relatorio', 'fechar caixa', 'envio da congregacao', 'lancar a semana', 'fechamento da congregacao', 'reporte semanal', 'rc', 'o envio', 'envio de relatorio', 'fazer o envio', 'prestar contas', 'prestacao de conta'] },
   { mod: 'financeiro', aba: 'prestacao', nome: 'Conferência de Caixa', desc: 'recebimento central — confere o que cada congregação enviou',
-    chaves: ['conferencia de caixa', 'conferencia', 'recebimento de caixa', 'conferir caixa', 'recebidos das congregacoes', 'recebimento central'] },
+    chaves: ['conferencia de caixa', 'conferencia', 'recebimento de caixa', 'conferir caixa', 'recebidos das congregacoes', 'recebimento central', 'a conferencia', 'conferir semana', 'receber caixa', 'o recebimento', 'fechamento das congregacoes', 'conferencia semanal', 'conferir relatorio', 'receber relatorio', 'receber os relatorios', 'conferir o caixa', 'conferir lancamentos', 'aprovar caixa', 'recebimento da congregacao', 'semana da congregacao', 'o que a congregacao mandou', 'revisar caixa', 'revisar a semana', 'o cadeado', 'bloquear semana', 'desbloquear semana', 'trancar semana', 'abrir semana', 'fechar semana'] },
   { mod: 'financeiro', aba: 'movfin', nome: 'Movimento do Campo', desc: 'grade semanal por congregação',
-    chaves: ['movimento do campo', 'grade semanal', 'grade de movimento', 'movimento por congregacao', 'movimento semanal'] },
+    chaves: ['movimento do campo', 'grade semanal', 'grade de movimento', 'movimento por congregacao', 'movimento semanal', 'movimento financeiro do campo', 'a grade', 'grade do campo', 'grade das congregacoes', 'movimento geral', 'movimento das congregacoes', 'mapa do movimento', 'quadro de movimento', 'semana por congregacao', 'movimento por semana'] },
   { mod: 'financeiro', aba: 'despesas', nome: 'Contas do Campo', desc: 'contas a pagar, cartão, combustível e extrato de despesas',
-    chaves: ['contas do campo', 'despesas do campo', 'despesa do campo', 'contas a pagar', 'programacao de despesas', 'programacao de gastos', 'despesas programadas', 'despesas fixas', 'cartao do campo', 'cartao de credito do campo', 'cartao de credito', 'extrato de despesas', 'contas mensais', 'contas fixas', 'contas para pagar', 'previsao de despesas'] },
+    chaves: ['contas do campo', 'despesas do campo', 'despesa do campo', 'contas a pagar', 'programacao de despesas', 'programacao de gastos', 'despesas programadas', 'despesas fixas', 'cartao do campo', 'cartao de credito do campo', 'cartao de credito', 'extrato de despesas', 'contas mensais', 'contas fixas', 'contas para pagar', 'previsao de despesas', 'gastos fixos', 'o cartao', 'fatura do cartao', 'limite do cartao', 'despesa fixa', 'compromissos mensais', 'compromissos do campo', 'o que tem pra pagar', 'o que falta pagar', 'contas do mes', 'gastos do campo', 'programacao do campo', 'contas fixas do campo', 'cartao da igreja'] },
   { mod: 'financeiro', aba: 'prebenda', nome: 'Prebenda Pastoral', desc: 'prebendas dos pastores — acesso restrito',
-    chaves: ['prebenda', 'prebenda pastoral', 'salario do pastor', 'prebendas', 'sustento pastoral'] },
+    chaves: ['prebenda', 'prebenda pastoral', 'salario do pastor', 'prebendas', 'sustento pastoral', 'prebenda do pastor', 'prebenda dos pastores', 'pagamento dos pastores', 'salario pastoral', 'sustento do pastor', 'pagamento do pastor', 'auxilio pastoral', 'honorarios do pastor', 'o que o pastor recebe'] },
   { mod: 'financeiro', aba: 'orcamentos', nome: 'Eventos Diversos', desc: 'orçamentos e eventos do campo com receitas e despesas próprias',
-    chaves: ['eventos diversos', 'orcamentos', 'orcamento', 'festividade', 'festividades', 'evento', 'eventos', 'orcamento de evento'] },
+    chaves: ['eventos diversos', 'orcamentos', 'orcamento', 'festividade', 'festividades', 'evento', 'eventos', 'orcamento de evento', 'orcamento do evento', 'orcamento da festa', 'eventos do campo', 'festa', 'festas', 'congresso', 'congressos', 'aniversario da igreja', 'aniversario da congregacao', 'jubileu', 'culto de acao de gracas', 'evento especial', 'caixa de evento', 'caixa do evento', 'receita do evento', 'despesa do evento', 'gastos do evento', 'prestacao do evento', 'congresso ebd', 'festividade da congregacao'] },
   { mod: 'financeiro', aba: 'prestconv', nome: 'Prestação Convencional', desc: 'convencional, missões, S.O.S e auxílio + recibo',
-    chaves: ['prestacao convencional', 'convencional', 'prestacao de convencao', 'recibo de convencao', 'sos auxilio', 'repasse convencional'] },
+    chaves: ['prestacao convencional', 'convencional', 'prestacao de convencao', 'recibo de convencao', 'sos auxilio', 'repasse convencional', 'a convencional', 'prestacao da convencao', 'relatorio convencional', 'recibo convencional', 'relatorio para convencao', 'envio para convencao', 'mandar pra convencao', 'repasse pra convencao', 'repasses convencionais', 'convencao repasse', 'sos repasse', 'sos 1 por cento', 'auxilio presidencial', '5 por cento', 'fundo convencional', 'prestacao do convencional'] },
   /* --- dizimistas: abas (finAba, módulo dizimistas) --- */
   { mod: 'dizimistas', aba: 'rol', nome: 'Rol de Dizimistas', desc: 'cadastro dos irmãos — conselho, congregação, telefone e espelho de contribuições',
-    chaves: ['rol de dizimistas', 'rol', 'cadastro de dizimistas', 'cadastro de irmaos', 'cadastro de membros', 'editar membro', 'telefone do membro', 'espelho de contribuicoes', 'historico de congregacoes', 'ficha do membro'] },
+    chaves: ['rol de dizimistas', 'rol', 'cadastro de dizimistas', 'cadastro de irmaos', 'cadastro de membros', 'editar membro', 'telefone do membro', 'espelho de contribuicoes', 'historico de congregacoes', 'ficha do membro', 'o rol', 'rol dos irmaos', 'rol de membros', 'ficha do dizimista', 'dados do membro', 'dados do dizimista', 'cadastrar membro', 'cadastrar dizimista', 'novo membro', 'novo dizimista', 'inativar membro', 'desligar membro', 'mudar membro de congregacao', 'transferir membro', 'endereco do membro', 'zap do membro', 'contato do membro', 'aniversario do membro', 'a ficha', 'ficha cadastral'] },
   { mod: 'dizimistas', aba: 'frequencia', nome: 'Frequência', desc: 'assiduidade — Fiel, Irregular, Novo, Ausente, Nunca contribuiu',
-    chaves: ['frequencia', 'assiduidade', 'classificacao de dizimistas', 'fieis e ausentes', 'frequencia dos irmaos', 'frequencia de dizimistas'] },
+    chaves: ['frequencia', 'assiduidade', 'classificacao de dizimistas', 'fieis e ausentes', 'frequencia dos irmaos', 'frequencia de dizimistas', 'a frequencia', 'quem e fiel', 'fieis', 'irregulares', 'ausentes', 'nunca contribuiu', 'assiduidade dos dizimistas', 'classificacao dos irmaos', 'quem falta', 'faltosos', 'fidelidade'] },
   { mod: 'dizimistas', aba: 'analise', nome: 'Análise por Congregação', desc: 'fotografia dos dizimistas por congregação — mensal ou anual',
-    chaves: ['analise por congregacao', 'analise de dizimistas', 'fotografia de dizimistas', 'dizimistas por congregacao'] },
+    chaves: ['analise por congregacao', 'analise de dizimistas', 'fotografia de dizimistas', 'dizimistas por congregacao', 'analise de congregacao', 'foto dos dizimistas', 'dizimistas de cada congregacao', 'raio x dos dizimistas', 'panorama dos dizimistas'] },
   { mod: 'dizimistas', aba: 'semanal', nome: 'Lançamentos Semanais', desc: 'dízimos e ofertas por irmão e semana — a grade de lançamento',
-    chaves: ['lancamentos semanais', 'grade de lancamentos', 'lancar dizimo', 'lanco dizimo', 'lancar um dizimo', 'cadastrar dizimo', 'grade de dizimos', 'lancar oferta', 'lanco oferta', 'lancar oferta', 'fazer lancamento', 'faco lancamento', 'lancar lancamento', 'onde lanco', 'semanal', 'lancamento semanal', 'grade semanal de dizimos'] },
+    chaves: ['lancamentos semanais', 'grade de lancamentos', 'lancar dizimo', 'lanco dizimo', 'lancar um dizimo', 'cadastrar dizimo', 'grade de dizimos', 'lancar oferta', 'lanco oferta', 'fazer lancamento', 'faco lancamento', 'lancar lancamento', 'onde lanco', 'semanal', 'lancamento semanal', 'grade semanal de dizimos', 'a grade de lancamento', 'lancar o dizimo', 'lancar dizimo do irmao', 'lancamento de dizimo', 'dar entrada no dizimo', 'registrar dizimo', 'registrar oferta', 'digitar dizimo', 'digitar oferta', 'planilha de lancamento', 'grade do mes', 'lancamentos do mes', 'lancamento do culto', 'lanco o dizimo', 'lanco o dizimo do irmao', 'lanco o dizimo do irma',
+    'lanco a oferta', 'lanco o lancamento', 'lanco dizimo do irmao', 'lanco dizimo do irma',
+    'registro o dizimo', 'registro a oferta', 'registro oferta'] },
   { mod: 'dizimistas', aba: 'mapa', nome: 'Mapa de Arrecadação', desc: 'dízimos por congregação e semana (PIX × espécie)',
-    chaves: ['mapa de arrecadacao', 'mapa de dizimos', 'arrecadacao por congregacao', 'pix especie por congregacao'] },
+    chaves: ['mapa de arrecadacao', 'mapa de dizimos', 'arrecadacao por congregacao', 'pix especie por congregacao', 'mapa da arrecadacao', 'arrecadacao semanal', 'pix ou especie', 'dizimo em pix', 'dizimo em especie', 'pix por congregacao', 'mapa semanal'] },
   { mod: 'dizimistas', aba: 'livro', nome: 'Livro de Dizimistas', desc: 'documento oficial mensal/anual exportável em PDF',
-    chaves: ['livro de dizimistas', 'livro oficial', 'livro dourado', 'livro de dizimo', 'livro mensal', 'livro anual'] },
+    chaves: ['livro de dizimistas', 'livro oficial', 'livro dourado', 'livro de dizimo', 'livro mensal', 'livro anual', 'o livro', 'livro dos dizimistas', 'livro de ouro', 'livro dos irmãos', 'documento oficial dos dizimistas', 'livro do mes', 'imprimir livro', 'livro em pdf'] },
   /* --- gestão: abas (gestaoAba) --- */
   { mod: 'gestao', aba: 'mensal', nome: 'Análise do Mês', desc: 'radiografia de um mês — totais por conta e rankings',
-    chaves: ['analise do mes', 'radiografia do mes', 'resumo do mes', 'mes em detalhe'] },
+    chaves: ['analise do mes', 'radiografia do mes', 'resumo do mes', 'mes em detalhe', 'analise mensal', 'o mes em detalhe', 'detalhamento do mes', 'foto do mes', 'como foi o mes', 'resultado do mes', 'fechamento do mes', 'totais do mes'] },
   { mod: 'gestao', aba: 'cruzamento', nome: 'Cruzamentos & Gráficos', desc: 'gráficos cruzando período, conselho, congregação e contas',
-    chaves: ['cruzamento', 'cruzamentos', 'comparativos graficos', 'grafico gerencial', 'comparativo anual', 'evolucao no tempo'] },
+    chaves: ['cruzamento', 'cruzamentos', 'comparativos graficos', 'grafico gerencial', 'comparativo anual', 'evolucao no tempo', 'graficos', 'grafico', 'os graficos', 'comparativo', 'comparar periodos', 'comparacao grafica', 'cruzamento de dados', 'evolucao grafica', 'tendencia grafica', 'grafico de barras', 'grafico de linhas'] },
   { mod: 'gestao', aba: 'relatorios', nome: 'Relatórios Gerenciais', desc: 'documentos oficiais em PDF do período',
-    chaves: ['relatorios gerenciais', 'relatorio gerencial', 'apresentacao executiva', 'relatorios oficiais', 'pdf gerencial'] },
+    chaves: ['relatorios gerenciais', 'relatorio gerencial', 'apresentacao executiva', 'relatorios oficiais', 'pdf gerencial', 'os relatorios', 'relatorios do campo', 'documentos gerenciais', 'exportar relatorio', 'relatorio oficial', 'relatorio do mes', 'relatorio do ano', 'imprimir relatorio', 'baixar relatorio', 'relatorio em pdf'] },
   { mod: 'gestao', aba: 'estudo', nome: 'Estudo Financeiro', desc: 'estudo e projeções do campo',
-    chaves: ['estudo financeiro', 'estudo do campo'] },
+    chaves: ['estudo financeiro', 'estudo do campo', 'projecoes', 'projecao do campo', 'estudo de projecao', 'previsao financeira'] },
   { mod: 'gestao', aba: 'fluxo', nome: 'Fluxo de Caixa', desc: 'fluxo de caixa do campo',
-    chaves: ['fluxo de caixa', 'fluxo', 'fluxo financeiro'] },
+    chaves: ['fluxo de caixa', 'fluxo', 'fluxo financeiro', 'o fluxo', 'fluxo do campo', 'entradas e saidas', 'giro do caixa', 'movimento de caixa', 'fluxo mensal'] },
   { mod: 'gestao', aba: 'usuarios', nome: 'Usuários do Sistema', desc: 'usuários e permissões',
-    chaves: ['usuarios gestao', 'lista de usuarios do sistema'] },
+    chaves: ['usuarios gestao', 'lista de usuarios do sistema', 'usuarios do app', 'cadastrar usuario', 'novo usuario', 'permissoes de usuario', 'editar usuario'] },
   { mod: 'gestao', aba: 'dispositivos', nome: 'Dispositivos', desc: 'aparelhos autorizados no sistema',
-    chaves: ['dispositivos gestao', 'aparelhos autorizados'] },
+    chaves: ['dispositivos gestao', 'aparelhos autorizados', 'celulares autorizados', 'aparelhos liberados', 'liberar aparelho', 'autorizar dispositivo', 'autorizar aparelho'] },
   /* --- especiais (fora de mudarVisao) --- */
   { mod: '_perfil', nome: 'Meu Perfil', desc: 'dados da conta e senha',
-    chaves: ['meu perfil', 'perfil', 'minha conta', 'meus dados', 'trocar senha', 'mudar senha', 'alterar senha', 'minha senha'] },
+    chaves: ['meu perfil', 'perfil', 'minha conta', 'meus dados', 'trocar senha', 'mudar senha', 'alterar senha', 'minha senha', 'dados da conta', 'editar perfil', 'trocar meu nome', 'mudar meu nome', 'cpf', 'meu cpf', 'meu cadastro', 'meu usuario', 'sair da conta', 'fazer logout', 'deslogar', 'trocar de usuario', 'minha senha nova', 'esqueci a senha', 'recuperar senha'] },
   { mod: '_tema', nome: 'Tema & Aparência', desc: 'cores, fundo e aparência do app',
-    chaves: ['tema', 'aparencia', 'modo escuro', 'modo claro', 'cor do app', 'fundo da tela', 'personalizar', 'mudar tema'] },
+    chaves: ['tema', 'aparencia', 'modo escuro', 'modo claro', 'cor do app', 'fundo da tela', 'personalizar', 'mudar tema', 'mudar cor', 'cor de fundo', 'tema escuro', 'tema claro', 'dark mode', 'mudar aparencia', 'cores do app', 'plano de fundo', 'wallpaper', 'mudar o fundo', 'trocar o tema', 'personalizacao'] },
   { mod: '_ajuda', nome: 'Central de Ajuda', desc: 'o "Como usar" de cada tela',
-    chaves: ['ajuda', 'central de ajuda', 'como usar', 'tutorial', 'como funciona o app', 'socorro'] },
+    chaves: ['ajuda', 'central de ajuda', 'como usar', 'tutorial', 'como funciona o app', 'socorro', 'ajuda do app', 'me ajuda', 'preciso de ajuda', 'como funciona', 'instrucoes', 'manual', 'o que faz essa tela', 'como mexer', 'aprender a usar', 'guia', 'guia de uso', 'duvida', 'duvidas'] },
 ];
 
 const _normChave = k => _norm(k);
 function _buscarUI(t) {
-  /* retorna a entrada do mapa cuja chave mais longa casa com a frase */
-  let best = null, bl = 0;
-  for (const e of MAPA_UI) {
-    for (const k of e.chaves) {
-      const kk = _normChave(k);
-      if (kk.length < 3 || kk.length <= bl) continue;
-      if (new RegExp('\\b' + kk.replace(/\s+/g, '\\s+') + '\\b').test(t)) { best = e; bl = kk.length; }
-    }
-  }
-  return best;
+  /* índice de n-gramas: chave mais longa que casa como frase inteira */
+  return _ngramLookup(t, _IDX_UI);
 }
 const _nomeModulo = mod => ({ dashboard: 'Panorama Geral', gestao: 'Gestão Unificada', financeiro: 'Financeiro & Tesouraria', dizimistas: 'Dizimistas', secretaria: 'Secretaria & Espiritual', missoes: 'Missões', contabil: 'Módulo Contábil', acessos: 'Acessos', comunidade: 'Comunidade', membro_financeiro: 'Portal do Membro', membro_estudos: 'Portal do Membro', _perfil: 'o menu ⚙', _tema: 'o menu ⚙', _ajuda: 'o menu ⚙' }[mod] || mod);
 
@@ -460,6 +454,330 @@ const ALIAS_CONTAS = {
   'sos baixo rio branco': 'S.O.S Baixo Rio Branco 1%', 'baixo rio branco': 'S.O.S Baixo Rio Branco 1%',
 };
 
+/* ============ DICIONÁRIO SIA — correlações do app ============
+   Vocabulário expandido da rotina do campo. Organização:
+
+   DIC_CONTAS    — por conta canônica:
+                   termos = palavras/frases seguras que casam sozinhas
+                   ctx    = termos ambíguos que SÓ casam com contexto
+                            ("força" não casa, "conta de força" casa)
+   DIC_CTX_CONTA — padrões de contexto aplicados a cada termo ambíguo
+                   ("conta de X", "gasto com X", "pagamento de X"…)
+   DIC_METRICAS  — sinônimos extras das métricas do movimento
+   DIC_CONG      — apelidos de congregações além do catálogo do banco
+   O gerador multiplica termo × padrão → milhares de formas de fala
+   cobertas sem manutenção manual. Lookup por índice de n-gramas. */
+
+const DIC_CTX_CONTA = [
+  'conta de', 'conta do', 'conta da', 'contas de', 'gasto com', 'gasto de',
+  'gasto em', 'gastos com', 'despesa de', 'despesa com', 'despesas com',
+  'pagamento de', 'pagamento do', 'pagamento da', 'valor de', 'valor do',
+  'valor da', 'total de', 'quanto de', 'quanto foi de', 'quanto foi o',
+  'quanto foi a', 'fatura de', 'fatura do', 'fatura da', 'boleto de',
+  'boleto do', 'boleto da', 'referente a', 'referente ao', 'custo de',
+  'custo com', 'lancamento de', 'lancamento do', 'saida de', 'saida com',
+];
+
+const DIC_CONTAS = [
+  /* utilidades */
+  { chave: 'Água e Esgoto', termos: [
+    'sabesp', 'companhia de saneamento', 'companhia de agua', 'concessionaria de agua',
+    'tarifa de agua', 'consumo de agua', 'hidrometro', 'fatura de agua', 'boleto de agua',
+    'agua da igreja', 'agua do templo', 'conta da agua'] },
+  { chave: 'Energia', termos: [
+    'cpfl', 'energisa', 'equatorial', 'enel', 'companhia de energia', 'concessionaria de energia',
+    'fatura de luz', 'boleto de luz', 'tarifa de energia', 'consumo de energia', 'consumo de luz',
+    'medidor de luz', 'relogio de luz', 'kwh', 'luz da igreja', 'luz do templo', 'energia da igreja',
+    'energia do templo', 'conta da luz', 'conta da energia', 'energia eletrica da igreja'],
+    ctx: ['forca', 'voltagem', 'eletricidade', 'eletrica', 'eletrico', 'iluminacao externa'] },
+  { chave: 'Telefone e Internet', termos: [
+    'vivo', 'claro', 'tim', 'oi fibra', 'plano de celular', 'recarga de celular', 'recarga',
+    'linha telefonica', 'plano de internet', 'fibra otica', 'provedor de internet',
+    'fatura do telefone', 'conta do telefone', 'internet da igreja', 'internet do templo',
+    'dados moveis', 'pacote de dados', 'banda larga'],
+    ctx: ['sinal', 'ligacao', 'ligacoes', 'minutos'] },
+
+  /* veículos e viagem */
+  { chave: 'Locação de Imóveis', termos: [
+    'aluguel do templo', 'aluguel da igreja', 'aluguel do salao', 'aluguel da casa',
+    'aluguel do ponto', 'locacao do imovel', 'locacao do templo', 'mensalidade do aluguel',
+    'aluguel mensal', 'aluguel do salao de festas'],
+    ctx: ['locacao', 'inquilino', 'locatario', 'locador'] },
+  { chave: 'Combustivel e Lubrificantes', termos: [
+    'posto de combustivel', 'posto', 'abastecer o carro', 'abastecimento do veiculo',
+    'encher o tanque', 'tanque cheio', 'litro de gasolina', 'gasolina aditivada',
+    'gasolina comum', 'gasolina do carro', 'gasolina do pastor', 'combustivel do carro',
+    'combustivel do veiculo', 'oleo diesel', 'diesel s10', 'sv10'],
+    ctx: ['tanque', 'abastecimento', 'abastecer', 'litros de gasolina'] },
+  { chave: 'Manutenção de Veículo', termos: [
+    'troca de oleo', 'filtro de oleo', 'filtro de ar', 'alinhamento', 'balanceamento',
+    'freio do carro', 'pastilha de freio', 'correia dentada', 'bateria do carro',
+    'mecanico', 'servico de mecanica', 'funilaria', 'pintura do carro', 'borracharia',
+    'mecanica', 'revisao do carro', 'revisao do veiculo', 'servico do carro',
+    'conserto do carro', 'reparo do carro', 'reparo do veiculo', 'moto',
+    'manutencao da moto', 'oleo de moto'],
+    ctx: ['manutencao do carro', 'conserto do veiculo', 'reparo', 'mecanico', 'oficina mecanica'] },
+  { chave: 'Passagens', termos: [
+    'passagem de onibus', 'passagem de aviao', 'bilhete', 'bilhete aereo', 'rodoviaria',
+    'passagem rodoviaria', 'uber', 'taxi', 'aplicativo de transporte', '99 app',
+    'tarifa de transporte', 'conducao', 'vale transporte', 'passagem de barco', 'barca',
+    'lancha', 'voos', 'voo', 'passagem aerea de ida'],
+    ctx: ['ida e volta', 'trecho', 'balsa'] },
+  { chave: 'Hospedagem', termos: [
+    'hotelaria', 'pernoite', 'diaria de hotel', 'diaria', 'airbnb', 'albergue', 'acomodacao',
+    'hospedaria', 'quarto de hotel', 'casa de hospedagem', 'pensionato'],
+    ctx: ['pernoitar', 'hospedar'] },
+
+  /* materiais */
+  { chave: 'Material de Limpeza', termos: [
+    'agua sanitaria', 'sabao em po', 'detergente', 'amaciante', 'alcool em gel', 'alcool 70',
+    'desinfetante', 'vassoura', 'rodo', 'pano de chao', 'esponja', 'luva de limpeza',
+    'saco de lixo', 'lixeira', 'inseticida', 'cloro', 'hipoclorito', 'limpador', 'multiuso',
+    'sapolio', 'limpa vidro', 'lustra moveis', 'cera', 'palha de aco', 'bombril',
+    'balde', 'mop', 'produtos de limpeza', 'material limpeza', 'artigos de limpeza'],
+    ctx: ['limpeza do templo', 'faxina', 'higiene'] },
+  { chave: 'Material de Som', termos: [
+    'mesa de som', 'amplificador', 'microfone', 'microfone sem fio', 'cabo p10', 'cabo xlr',
+    'pedestal de microfone', 'retorno', 'monitor de retorno', 'violao', 'teclado',
+    'guitarra', 'baixo', 'contra baixo', 'bateria musical', 'cavaco', 'cavaquinho',
+    'pandeiro', 'tamborim', 'orgao', 'acordeon', 'sanfona', 'saxofone', 'flauta',
+    'violino', 'berimbau', 'potencia', 'cabeçote', 'cabecote', 'caixa acustica', 'falante',
+    'driver', 'twitter', 'corneta', 'equalizador', 'interface de audio', 'fone de ouvido',
+    'sistema de som', 'sonorizacao', 'sonoplastia', 'mixer', 'cabo de audio',
+    'fonte do teclado', 'capa do teclado', 'estante de partitura', 'reparo de instrumento',
+    'conserto de instrumento', 'afinacao', 'corda de violao', 'cordas', 'palheta',
+    'instrumento musical', 'instrumentos musicais', 'equipamento de audio'],
+    ctx: ['som', 'audio', 'pa', 'amplificacao'] },
+  { chave: 'Material de Expediente', termos: [
+    'papel a4', 'papel sulfite', 'resma', 'resma de papel', 'caneta', 'lapis', 'borracha',
+    'apontador', 'grampeador', 'grampo', 'clipe', 'clipes', 'envelope', 'pasta', 'arquivo',
+    'fichario', 'caderno', 'agenda', 'bloco de notas', 'toner', 'cartucho de impressora',
+    'tinta de impressora', 'impressora', 'computador', 'notebook', 'carimbo', 'tesoura',
+    'regua', 'corretivo', 'fita adesiva', 'durex', 'cola', 'marca texto', 'pincel de quadro',
+    'quadro branco', 'flip chart', 'copia', 'xerox', 'digitalizacao', 'scanner', 'papelaria',
+    'material de escritorio', 'material de secretaria', 'suprimentos de escritorio'],
+    ctx: ['expediente', 'escritorio', 'secretaria material', 'impressao de papel'] },
+  { chave: 'Materiais de Bens Duráveis ou Utensílios', termos: [
+    'cadeira de plastico', 'mesa', 'banco', 'ventilador de teto', 'ventilador de parede',
+    'split', 'bebedouro', 'geladeira', 'freezer', 'purificador', 'filtro de agua',
+    'liquidificador', 'fogao', 'microondas', 'sofa', 'estante', 'armario', 'guarda roupas',
+    'cortina', 'tapete', 'cama', 'beliche', 'espelho', 'lampada', 'lampadas', 'refletor',
+    'luminaria', 'chuveiro', 'torneira', 'vaso sanitario', 'privada', 'pia', 'tanque de lavar',
+    'portao', 'porta', 'janela', 'fechadura', 'cadeado', 'tranca', 'extintor',
+    'extintor de incendio', 'cadeira plastica', 'mesas', 'moveis do templo', 'utensilio',
+    'utensilios', 'eletrodomestico', 'eletrodomesticos'],
+    ctx: ['mobilia', 'mobiliario', 'patrimonio movel'] },
+
+  /* pessoal e tributos */
+  { chave: 'Prebenda pastores auxiliares', termos: [
+    'prebenda dos auxiliares', 'sustento dos auxiliares', 'pagamento dos pastores auxiliares',
+    'prebenda auxiliar'] },
+  { chave: 'Prebenda', termos: [
+    'sustento do pastor', 'salario pastoral', 'auxilio pastoral', 'honorarios pastorais',
+    'prebenda do pastor', 'pagamento do pastor', 'que o pastor recebe', 'salario do pastor',
+    'sustento pastoral', 'prebenda pastoral'],
+    ctx: ['sustento', 'honorario', 'honorarios'] },
+  { chave: 'INSS, Taxas e Impostos Diversos', termos: [
+    'iptu', 'ipva', 'licenciamento', 'dpvat', 'multa', 'multa de transito', 'multa transito',
+    'licenca', 'alvara', 'certidao', 'cartorio', 'despachante', 'taxa de licenciamento',
+    'imposto de renda', 'simples nacional', 'das', 'gps', 'fgts', 'contribuicao sindical',
+    'documento do carro', 'documentacao', 'tributos', 'imposto municipal', 'imposto estadual'],
+    ctx: ['imposto', 'taxa', 'tributo', 'taxas'] },
+  { chave: 'Medicação', termos: [
+    'farmacia', 'remedio', 'medicamento', 'dipirona', 'paracetamol', 'antibiotico',
+    'vitamina', 'colirio', 'xarope', 'analgesico', 'antiinflamatorio', 'insulina',
+    'remedio de pressao', 'kit medico', 'curativo', 'bandagem', 'gaze', 'esparadrapo',
+    'termometro', 'medicamentos', 'remedios'],
+    ctx: ['farmaceutico', 'drogaria'] },
+  { chave: 'Vestuário ou Ornamentação', termos: [
+    'uniforme do grupo', 'camiseta', 'camisa', 'abada', 'colete', 'terno', 'vestido',
+    'gravata', 'ornamentacao do templo', 'flores', 'arranjo de flores', 'decoracao',
+    'enfeite', 'enfeites', 'tapete do altar', 'cortina do altar', 'pano do altar',
+    'paramentacao', 'bordado', 'estola', 'roupa de trabalho', 'roupas do grupo',
+    'ornamentacao da igreja'],
+    ctx: ['vestimenta', 'aderecos', 'enfeitar'] },
+
+  /* eventos e alimentação */
+  { chave: 'Alimentação para Eventos', termos: [
+    'churrasco', 'carne', 'linguica', 'frango', 'arroz', 'feijao', 'farofa', 'vinagrete',
+    'salada', 'refrigerante', 'refri', 'coca', 'guarana', 'suco', 'agua mineral',
+    'lanche coletivo', 'jantar do evento', 'almoco', 'cafe da manha', 'cafezinho', 'bolo',
+    'doces', 'salgados', 'coxinha', 'pastel', 'esfiha', 'hot dog', 'cachorro quente',
+    'pipoca', 'churros', 'caldo', 'sopa', 'janta', 'mercado', 'mercadinho', 'atacadao',
+    'compras do evento', 'mercearia', 'mantimentos', 'provisao', 'provisoes',
+    'alimentacao do evento', 'comida do evento', 'comidas', 'vigilia alimentacao'],
+    ctx: ['alimentacao', 'refeicao do evento', 'rango', 'comes e bebes'] },
+  { chave: 'Lanche EBD ou Santa Ceia', termos: [
+    'lanche da ebd', 'lanche da crianca', 'lanche das criancas', 'merenda', 'lanche dos alunos',
+    'suco para ebd', 'biscoito', 'bolacha', 'salgadinho', 'fruta', 'frutas', 'suco em po',
+    'tang', 'paozinho', 'pao', 'manteiga', 'margarina', 'mortadela', 'presunto', 'queijo',
+    'leite', 'achocolatado', 'nescau', 'toddy', 'vinho da ceia', 'suco de uva',
+    'pao da ceia', 'elementos da ceia', 'lanche ebd'],
+    ctx: ['merenda escolar', 'ceia', 'lanche dominical'] },
+  { chave: 'Divulgação de Eventos, Propaganda e Rádio', termos: [
+    'cartaz', 'folder', 'folheto', 'convite', 'convites', 'impressao de banner', 'faixa',
+    'faixa de divulgacao', 'outdoor', 'placa', 'adesivo', 'carro de som', 'locucao',
+    'spot de radio', 'radio comunitaria', 'marketing', 'midia', 'design', 'artes graficas',
+    'grafica', 'impressao de convites', 'panfletagem', 'divulgacao do evento',
+    'publicidade', 'propaganda do evento'],
+    ctx: ['divulgacao', 'promocao', 'anunciar'] },
+
+  /* obra e patrimônio */
+  { chave: 'Construção, Reforma ou Ampliação', termos: [
+    'cimento', 'areia', 'brita', 'tijolo', 'bloco', 'tijolo de vedacao', 'concreto',
+    'vergalhao', 'ferro', 'aco', 'telha', 'telhas', 'madeira', 'viga', 'vigas', 'coluna',
+    'laje', 'argamassa', 'cal', 'tinta', 'tinta latex', 'pintura', 'pintor', 'pedreiro',
+    'servente', 'meio oficial', 'eletricista', 'hidraulica', 'encanador', 'esquadria',
+    'vidro', 'vidracaria', 'chaveiro', 'impermeabilizante', 'manta asfaltica', 'reboco',
+    'contrapiso', 'piso', 'ceramica', 'porcelanato', 'revestimento', 'massa corrida',
+    'gesso', 'drywall', 'forro', 'forro de pvc', 'fiacao', 'fio', 'cabo eletrico',
+    'disjuntor', 'tomada', 'interruptor', 'cano', 'joelho', 'conexao', 'registro',
+    'ralo', 'caixa de gordura', 'fossa', 'muro', 'cerca', 'portao de ferro', 'serralheria',
+    'solda', 'telhado', 'estrutura', 'obra do templo', 'reforma do templo',
+    'ampliacao do templo', 'construcao do templo', 'obra da igreja', 'reforma da igreja',
+    'obra da congregacao', 'material de obra', 'mao de obra', 'empreiteiro', 'arquiteto',
+    'engenheiro', 'projeto da obra', 'material de construcao'],
+    ctx: ['obra', 'construcao', 'reforma', 'ampliacao', 'edificacao'] },
+  { chave: 'Aquisição de Imoveis', termos: [
+    'compra de terreno', 'escritura', 'registro de imovel', 'escritura publica',
+    'emolumentos', 'sinal do terreno', 'entrada do terreno', 'parcela do terreno',
+    'financiamento', 'financiamento do imovel', 'prestacao do imovel',
+    'prestacao do terreno', 'compra do imovel', 'aquisicao do terreno', 'lote',
+    'terreno da igreja', 'imovel da igreja'],
+    ctx: ['aquisicao', 'compra do terreno'] },
+
+  /* sociais, repasses e contribuições institucionais */
+  { chave: 'Atendimento Social', termos: [
+    'cesta', 'cestas', 'cesta de alimentos', 'doacao de cestas', 'auxilio social',
+    'assistencia social', 'acao social', 'projeto social', 'creche', 'abrigo',
+    'misericordia', 'obras sociais', 'agasalho', 'doacao de roupas', 'sopa dos pobres',
+    'marmita', 'marmitas', 'cesta do mes', 'cestas basicas'],
+    ctx: ['atendimento', 'social'] },
+  { chave: 'Auxílio Presidencial 5%', termos: [
+    'auxilio do presidente', 'taxa presidencial', 'contribuicao presidencial',
+    '5 por cento', 'cinco por cento', 'auxilio presidencia'],
+    ctx: ['presidencial', 'presidencia'] },
+  { chave: 'Auxílio lideres de Congregação', termos: [
+    'auxilio dos lideres', 'ajuda aos lideres', 'sustento dos lideres',
+    'lider de congregacao', 'lideres de congregacao', 'auxilio do lider',
+    'ajuda ao lider', 'auxilio lideranca'],
+    ctx: ['lideranca', 'lider'] },
+  { chave: 'Fundo Convencional', termos: [
+    'convencao', 'campanha convencional', 'contribuicao a convencao', 'oferta convencional',
+    'taxa convencional', 'fundo da convencao', 'repasse a convencao',
+    'repasse convencional', 'contribuicao convencional'],
+    ctx: ['convencional'] },
+  { chave: 'Repasse da Oferta de Missões', termos: [
+    'repasse missionario', 'repasse de missoes', 'repasse para obra missionaria',
+    'envio de missoes', 'enviado para missoes', 'repassado a missoes',
+    'repasse das missoes', 'missao repasse'],
+    ctx: ['repasse missoes', 'missoes repasse'] },
+  { chave: 'S.O.S Baixo Rio Branco 1%', termos: [
+    'sos', 's o s', 'sos rio branco', 'repasse sos', 'contribuicao sos',
+    'sos baixo rio', '1 por cento', 'um por cento'],
+    ctx: ['sos 1', 'sos auxilio'] },
+  { chave: 'Presentes', termos: [
+    'lembrancinha', 'lembrancinha de natal', 'brinde', 'mimo', 'kit de presente',
+    'homenagem', 'placa de homenagem', 'trofeu', 'medalha', 'floricultura', 'buque',
+    'presente de natal', 'presente de aniversario'],
+    ctx: ['presentinho', 'agrado'] },
+];
+
+/* termos seguros casam sozinhos; termos ambíguos só com padrão de contexto */
+for (const g of DIC_CONTAS) {
+  for (const termo of (g.termos || [])) {
+    const a = _norm(termo);
+    if (a && !ALIAS_CONTAS[a]) ALIAS_CONTAS[a] = g.chave;
+  }
+  for (const termo of (g.ctx || [])) {
+    const base = _norm(termo);
+    if (!base) continue;
+    for (const p of DIC_CTX_CONTA) {
+      const a = _norm(p + ' ' + base);
+      if (!ALIAS_CONTAS[a]) ALIAS_CONTAS[a] = g.chave;
+    }
+  }
+}
+
+/* sinônimos extras das métricas — fala real do dia a dia */
+const DIC_METRICAS = {
+  dizimos: ['o dizimo', 'dizimo dos irmaos', 'o que dizimaram', 'o que foi dizimado',
+    'dinheiro do dizimo', '10 por cento', 'a decima parte', 'decima parte', 'dizimo do povo',
+    'dizimo do mes', 'dizimo da semana', 'total de dizimos', 'quanto de dizimo'],
+  ofertas: ['as ofertas', 'oferta alcada', 'oferta alcada', 'o que ofertaram', 'coleta',
+    'coletas', 'levantamento de oferta', 'oferta do culto', 'oferta dos cultos',
+    'oferta do mes', 'oferta da semana', 'total de ofertas', 'quanto de oferta',
+    'oferta geral', 'ofertas do culto'],
+  entradas: ['o que entrou', 'o que arrecadamos', 'receita do campo', 'quanto entrou',
+    'o que veio', 'quanto veio', 'quanto recebemos', 'arrecadacao do mes',
+    'arrecadacao da semana', 'arrecadacao do culto', 'arrecadacao dos cultos',
+    'entradas do mes', 'entradas da semana', 'quanto arrecadou', 'quanto arrecadamos',
+    'total arrecadado', 'arrecadado no mes', 'arrecadado na semana', 'receita total',
+    'faturamento do mes', 'o que a igreja arrecadou', 'quanto a igreja arrecadou',
+    'valor arrecadado', 'dinheiro que entrou', 'movimento de entrada'],
+  despesas: ['o que saiu', 'o que gastamos', 'quanto gastamos', 'quanto foi de despesa',
+    'contas pagas', 'o que pagamos', 'quanto pagamos', 'debitos', 'pagamentos',
+    'gastos do mes', 'gastos da semana', 'despesas do mes', 'despesas da semana',
+    'quanto a igreja gastou', 'o que a igreja gastou', 'quanto saiu', 'valor gasto',
+    'dinheiro que saiu', 'movimento de saida', 'custo do mes', 'custos'],
+  saldo: ['o que sobrou', 'quanto sobrou', 'caixa atual', 'o que ficou', 'quanto temos',
+    'quanto tem em caixa', 'posicao do caixa', 'dinheiro em caixa', 'o que tem no caixa',
+    'saldo atual', 'saldo do mes', 'saldo da semana', 'saldo em caixa', 'caixa do campo',
+    'quanto a igreja tem', 'dinheiro que sobrou', 'reserva', 'reserva do campo'],
+  oferta_missionaria: ['missionaria', 'oferta pra missoes', 'oferta para missoes',
+    'oferta dos missionarios', 'oferta dos missionario', 'oferta missionaria do culto',
+    'arrecadacao missionaria'],
+  missoes_agregado: ['arrecadacao de missoes', 'total de missoes', 'tudo de missoes',
+    'missoes total', 'ofertas de missoes', 'oferta de missoes'],
+  ebd: ['escola biblica', 'escola dominical', 'oferta da escola', 'oferta ebd', 'ebd'],
+  circulo_oracao: ['circulo', 'culto do circulo', 'oferta do circulo', 'co'],
+  umad: ['umadebrad', 'mocidade', 'culto da mocidade', 'oferta da mocidade', 'culto umad'],
+};
+
+for (const [mid, lista] of Object.entries(DIC_METRICAS)) {
+  if (METRICAS[mid]) METRICAS[mid].sinonimos = [...new Set([...(METRICAS[mid].sinonimos || []), ...lista])];
+}
+
+/* apelidos de congregações além do catálogo dinâmico */
+Object.assign(ALIAS_CONG, {
+  matriz: 'Sede', 'igreja matriz': 'Sede', 'templo central': 'Sede', 'a sede': 'Sede',
+  'sede do campo': 'Sede', 'central': 'Sede', 'templo da sede': 'Sede',
+  'assembleia geral': 'Assembleia Geral', 'assembleia': 'Assembleia Geral',
+});
+
+/* ============ índices de n-gramas — lookup O(1) ============ */
+const _IDX_CONTAS = new Map();
+const _IDX_METRICAS = new Map();
+const _IDX_UI = new Map();
+const _idxAdd = (map, alias, val) => { const n = _norm(alias); if (n && !map.has(n)) map.set(n, val); };
+
+function _ngramLookup(t, mapa) {
+  /* retorna o valor do alias mais longo que casa como frase inteira no texto */
+  const w = t.split(' ');
+  let best = null, bestLen = 0;
+  for (let i = 0; i < w.length; i++) {
+    let acc = '';
+    for (let j = i; j < Math.min(i + 8, w.length); j++) {
+      acc = acc ? acc + ' ' + w[j] : w[j];
+      if (j - i + 1 > bestLen && mapa.has(acc)) { best = mapa.get(acc); bestLen = j - i + 1; }
+    }
+  }
+  return best;
+}
+
+function _reconstruirIndices() {
+  /* repovoa SINONIMOS_ORD in-place (sinônimos gerados pelo DIC_METRICAS) */
+  SINONIMOS_ORD.length = 0;
+  SINONIMOS_ORD.push(...Object.entries(METRICAS)
+    .flatMap(([mid, m]) => (m.sinonimos || []).map(s => [s, mid]))
+    .sort((a, b) => b[0].length - a[0].length));
+  _IDX_CONTAS.clear(); _IDX_METRICAS.clear(); _IDX_UI.clear();
+  for (const [a, c] of Object.entries(ALIAS_CONTAS)) _idxAdd(_IDX_CONTAS, a, c);
+  for (const [s, m] of SINONIMOS_ORD) _idxAdd(_IDX_METRICAS, s, m);
+  for (const e of MAPA_UI) for (const k of (e.chaves || [])) _idxAdd(_IDX_UI, k, e);
+}
+_reconstruirIndices();
+
 /* catálogo de contas descoberto nos JSONs baixados (vai enchendo a cada fetch) */
 const CATALOG_CONTAS = {}; // norm -> {chave, fonte}
 function _absorverContas(rows) {
@@ -468,18 +786,21 @@ function _absorverContas(rows) {
       const d = _parseJson(r[campo]);
       for (const k of Object.keys(d)) {
         const nk = _norm(k);
-        if (nk && !CATALOG_CONTAS[nk]) CATALOG_CONTAS[nk] = { chave: k, fonte };
+        if (nk && !CATALOG_CONTAS[nk]) {
+          CATALOG_CONTAS[nk] = { chave: k, fonte };
+          if (!_IDX_CONTAS.has(nk)) _IDX_CONTAS.set(nk, k);
+        }
       }
     }
   }
 }
 function _localizarContaLivre(t) {
-  for (const alias of Object.keys(ALIAS_CONTAS).sort((a, b) => b.length - a.length)) {
-    if (new RegExp('(?<![a-z0-9])' + alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z0-9])').test(t)) {
-      const chave = ALIAS_CONTAS[alias];
-      const cat = CATALOG_CONTAS[_norm(chave)];
-      return { chave, rotulo: chave, fonte: cat ? cat.fonte : 'saidas' };
-    }
+  /* índice de n-gramas: cobre ALIAS_CONTAS (milhares de formas geradas)
+     + catálogo dinâmico com match de frase mais longa — O(1) por termo */
+  const hit = _ngramLookup(t, _IDX_CONTAS);
+  if (hit) {
+    const cat = CATALOG_CONTAS[_norm(hit)];
+    return { chave: hit, rotulo: hit, fonte: cat ? cat.fonte : 'saidas' };
   }
   for (const nk of Object.keys(CATALOG_CONTAS).sort((a, b) => b.length - a.length)) {
     if ((nk.length >= 5 && t.replace(/\s/g, '').includes(nk)) ||
@@ -518,10 +839,14 @@ function _metricaFuzzy(t) {
 }
 
 /* ---------- NLU ---------- */
-const PALAVRAS_CONVERSA = new Set(('oi ola ei e ai hey hello hi opa alo bom boa dia dias tarde noite tudo bem beleza blz como vai voce vc esta por aqui obrigado obrigada valeu thanks tchau adeus ate mais flw ok legal show otimo certo entendi hmm hum uhum que tal so soando').split(' '));
+const PALAVRAS_CONVERSA = new Set(('oi ola ei e ai hey hello hi opa alo bom boa dia dias tarde noite tudo bem beleza blz como vai voce vc esta por aqui obrigado obrigada valeu thanks tchau adeus ate mais flw ok legal show otimo certo entendi hmm hum uhum que tal so soando eae eai fala salve firmeza suave tranquilo de boa top perfeito maravilha amem gloria paz joia massa irado animal certinho combinado fechou show de bola otima otimo bom trabalho grato grata agradeco deus abencoe maranata comigo tambem contigo idem verdade certeza isso mesmo exato exatamente belezinha so alegria que bom alegria benção bencao deus e fiel graças gracas sia assistente').split(' '));
+
+/* palavras que indicam despedida ou agradecimento — subtipo da saudação */
+const PALAVRAS_AGRADECIMENTO = new Set('obrigado obrigada valeu thanks grato grata agradeco amem gloria deus abencoe show perfeito otimo maravilha'.split(' '));
+const PALAVRAS_DESPEDIDA = new Set('tchau adeus flw falou fui ate mais ate logo ate breve xau bjo beijo abraco'.split(' '));
 
 /* tira a 'embalagem' social do começo da frase — 'por favor verifica pra mim X' → 'X' */
-const RE_PREFIXO = /^(?:por favor|sera que|me faz o favor de|faz o favor(?:\s+de)?|voce pode|pode me|consegue me|quero saber|gostaria de saber|queria saber|preciso saber|me ajuda(?:\s+com)?|veja|ve|olha|verifica(?:\s+pra mim)?|confere(?:\s+pra mim)?|procura(?:\s+pra mim)?|pesquisa(?:\s+pra mim)?|consulta|me diz|me diga|me fala|me mostra|me conta|me traz|me de|me da)\s+/;
+const RE_PREFIXO = /^(?:por favor|sera que|me faz o favor de|faz o favor(?:\s+de)?|voce pode|pode me|consegue me|quero saber|gostaria de saber|queria saber|preciso saber|me ajuda(?:\s+com)?|veja|ve|olha|verifica(?:\s+pra mim)?|confere(?:\s+pra mim)?|procura(?:\s+pra mim)?|pesquisa(?:\s+pra mim)?|consulta|me diz|me diga|me fala|me mostra|me conta|me traz|me de|me da|sabe me dizer|sabe dizer|me informa|queria ver|quero ver|da pra ver|tem como ver|pode ver|pode conferir|da uma olhada|joga ai|manda ai|traz ai|sabe quanto|sabe como|tu sabe|voce sabe|vc sabe|me explica|explica|so pra saber|pergunta:|rapidinho|favor verificar|favor conferir|saber|desejo saber|preciso ver|me responde|responde ai|manda ver|bora ver|vamos ver)\s+/;
 const _limparPrefixos = t => { let out = t; for (let i = 0; i < 2; i++) out = out.replace(RE_PREFIXO, ''); return out.trim(); };
 
 async function interpretar(texto) {
@@ -530,8 +855,8 @@ async function interpretar(texto) {
   if (!t) { intencao.tipo = 'vazio'; return intencao; }
 
   /* comandos de fluxo: repetir / cancelar */
-  if (/^(repete|repetir|repete ai|de novo|fala de novo|manda de novo|denovo)\s*[!.?]*$/.test(t)) { intencao.tipo = 'repete'; intencao.confianca = 0.95; return intencao; }
-  if (t.split(' ').length <= 4 && /^(para|parar|pode parar|para ai|cancela|cancelar|deixa|deixa quieto|esquece|esquece tudo|para de falar|quieto|chega)\b/.test(t)) {
+  if (/^(repete|repetir|repete ai|repete isso|de novo|fala de novo|manda de novo|denovo|diz de novo|fala isso de novo|mais uma vez|como assim|como e|o que|o que voce disse|nao entendi|han|hein|como)\s*[!.?]*$/.test(t)) { intencao.tipo = 'repete'; intencao.confianca = 0.95; return intencao; }
+  if (t.split(' ').length <= 4 && /^(para|parar|pode parar|para ai|para por ai|cancela|cancelar|deixa|deixa quieto|deixa pra la|deixa isso|esquece|esquece tudo|esquece isso|para de falar|quieto|chega|chega disso|anula|volta|desfaz|apaga|limpa|zera|recomeca|reinicia|novo assunto|muda de assunto|outra coisa|mudando de assunto|trocando de assunto)\b/.test(t)) {
     intencao.tipo = 'cancelar'; intencao.confianca = 0.95; return intencao;
   }
   intencao.media = /\bmedia\b|\bpor mes\b|\bem media\b/.test(t);
@@ -539,8 +864,8 @@ async function interpretar(texto) {
   const palavras = t.match(/[a-z]+/g) || [];
   if (palavras.length && palavras.every(w => PALAVRAS_CONVERSA.has(w))) {
     let sub = 'cumprimento';
-    if (palavras.some(w => ['obrigado', 'obrigada', 'valeu', 'thanks'].includes(w))) sub = 'agradecimento';
-    else if (palavras.some(w => ['tchau', 'adeus', 'flw'].includes(w))) sub = 'despedida';
+    if (palavras.some(w => PALAVRAS_AGRADECIMENTO.has(w))) sub = 'agradecimento';
+    else if (palavras.some(w => PALAVRAS_DESPEDIDA.has(w))) sub = 'despedida';
     intencao.tipo = 'saudacao'; intencao.subtipo = sub; intencao.confianca = 0.9;
     return intencao;
   }
@@ -656,11 +981,9 @@ async function interpretar(texto) {
     intencao.tipo = 'extrato';
   }
 
-  for (const [sin, mid] of SINONIMOS_ORD) {
-    if (new RegExp('(?<![a-z0-9])' + sin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z0-9])').test(t)) {
-      if (intencao.metrica === null || intencao.tipo !== 'membros') intencao.metrica = mid;
-      break;
-    }
+  {
+    const midHit = _ngramLookup(t, _IDX_METRICAS);
+    if (midHit && (intencao.metrica === null || intencao.tipo !== 'membros')) intencao.metrica = midHit;
   }
   if (intencao.metrica === null && intencao.tipo !== 'membros') {
     if (/\b(arrecad|entrad|entro|receit|recebeu|rend)\w*/.test(t)) intencao.metrica = 'entradas';
@@ -2008,7 +2331,7 @@ function _execIndefinido(intencao, tentativa) {
 }
 
 /* ---------- contexto ---------- */
-const RE_CONTINUACAO = /^\s*(e\b|e ai|agora|tambem|no |na |nos |em |de |do |da |para |mesmo|igual|ja |e o |e a |e os |e as )/;
+const RE_CONTINUACAO = /^\s*(e\b|e ai|agora|tambem|no |na |nos |em |de |do |da |para |mesmo|igual|ja |e o |e a |e os |e as |e mais|tem mais|e o resto|e os outros|e as outras|e tambem|detalha|detalha ai|abre isso|completa|continua|segue|mostra mais|me mostra mais|e por|e nas|e nos|e em|e com|e sem|e do|e da|e de|e nas congregacoes|e por congregacao|e por mes|e por ano|e no|e na|por congregacao|por mes|por ano|por semana|so isso|so isso\?|mais o que|e alem|alem|dividi|divide|quebra|separa)/;
 /* memória RAM da conversa: ultimo = última intenção, historico = últimas 8 */
 const SIA_CTX = { ultimo: null, falhas: 0, historico: [] };
 
