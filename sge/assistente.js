@@ -453,6 +453,10 @@ const ALIAS_CONTAS = {
   'fundo convencional': 'Fundo Convencional', convencional: 'Fundo Convencional',
   presentes: 'Presentes', presente: 'Presentes', lembranca: 'Presentes', lembrancinhas: 'Presentes', brinde: 'Presentes', brindes: 'Presentes',
   'repasse de missoes': 'Repasse da Oferta de Missões', 'repasse missoes': 'Repasse da Oferta de Missões',
+  'repassado pra missoes': 'Repasse da Oferta de Missões', 'repassado para missoes': 'Repasse da Oferta de Missões',
+  'repasse pra missoes': 'Repasse da Oferta de Missões', 'repasse para missoes': 'Repasse da Oferta de Missões',
+  'repassado pra convencao': 'Fundo Convencional', 'repassado para convencao': 'Fundo Convencional',
+  'repasse pra convencao': 'Fundo Convencional', 'repasse para convencao': 'Fundo Convencional',
   'sos baixo rio branco': 'S.O.S Baixo Rio Branco 1%', 'baixo rio branco': 'S.O.S Baixo Rio Branco 1%',
 };
 
@@ -746,6 +750,16 @@ async function interpretar(texto) {
     } else if (/\b(detalh\w*|quebr\w*|composicao|divisao|de\s+onde\s+(veio|vem|vieram))\s+(d[aeo]s?\s+)?(entradas?|receitas?|arrecada\w+)\b/.test(t) ||
                /\bentradas?\s+(detalhadas|por tipo|por categoria|especificadas|discriminadas)\b/.test(t)) {
       intencao.tipo = 'detalhe_entradas';
+    /* ---------- bloco 5: cultos e repasses ---------- */
+    } else if (/\b(detalh\w*|quebr\w*|composicao|divisao)\s+(d[aeo]s?\s+)?(saidas?|repasses?|despesas?|gastos?)\b/.test(t) ||
+               /\b(saidas?|repasses?)\s+(detalhad\w+|por tipo|por categoria|discriminad\w+)\b|\bpra\s+onde\s+(foi|vai|vao)\s+(o\s+)?dinheiro\b/.test(t)) {
+      intencao.tipo = 'detalhe_saidas';
+    } else if (/\b(semana|culto|domingo)\s+(que\s+)?(mais|maior|melhor)\s+(arrecad\w*|entro|rende|rendeu)\b|\b(melhor|maior)\s+(culto|semana|domingo)\b|\barrecada\w+\s+(por|de|cada)\s+semana\b/.test(t)) {
+      intencao.tipo = 'arrecadacao_semana';
+    } else if (/\bcongrega\w+\s+(que\s+)?(mais\s+)?repass\w*\b|\brepasses?\s+(por|de|cada|das?)\s+congrega\w+\b|\b(quem|qual)\s+(mais\s+)?repassa\b/.test(t)) {
+      intencao.tipo = 'ranking_repasses';
+    } else if (/\brepasses?\s+(vs\.?|x|versus|contra)\s+(despesas?|gastos?|operacionais?|contas?)\b/.test(t)) {
+      intencao.tipo = 'repasse_vs_op';
     }
   }
 
@@ -1539,7 +1553,7 @@ const _escopoTxt = intencao => intencao.congregacao ? ` em ${intencao.congregaca
 function _itensDetalhe(linhas, lado) {
   const acc = {};
   for (const l of linhas) {
-    const fontes = lado === 'entradas' ? [l.det_e] : lado === 'repasses' ? [l.det_s] : [l.det_s, l.det_d];
+    const fontes = lado === 'entradas' ? [l.det_e] : lado === 'repasses' ? [l.det_s] : lado === 'operacionais' ? [l.det_d] : [l.det_s, l.det_d];
     for (const d of fontes) for (const [k, v] of Object.entries(d || {})) {
       const n = _num(v); if (Math.abs(n) > 0.004) acc[k] = (acc[k] || 0) + n;
     }
@@ -1610,7 +1624,8 @@ async function _execPctConta(intencao) {
 /* 34. saldo acumulado por congregação */
 async function _execRankingSaldo(intencao) {
   const per = intencao.periodo;
-  const linhas = await _linhasFiltradas(per, intencao);
+  /* ranking ENTRE congregações ignora congregação herdada — comparar exige todas */
+  const linhas = await _linhasFiltradas(per, { ...intencao, congregacao: null });
   /* último saldo_campo de cada congregação no período (saldo é acumulado, não soma) */
   const ultimo = {};
   for (const l of linhas) {
@@ -1745,6 +1760,97 @@ async function _execDetalheEntradas(intencao) {
     fala: `Maior fonte: ${itens[0][0]}, ${_moeda(itens[0][1])}.`,
     tabela: { colunas: ['Tipo de entrada', 'Valor', '%'], linhas: top.map(([k, v]) => [k, _moeda(v), (v / total * 100).toFixed(1) + '%']) },
     grafico: { tipo: 'barra', titulo: 'Entradas por tipo', labels: top.slice(0, 8).map(([k]) => k.length > 22 ? k.slice(0, 22) + '…' : k), datasets: [{ label: 'Entradas', dados: top.slice(0, 8).map(([, v]) => v) }] } };
+}
+
+/* ---------- bloco 5: cultos e repasses ---------- */
+
+/* 41. detalhe de saídas — repasses + despesas operacionais separados */
+async function _execDetalheSaidas(intencao) {
+  const per = intencao.periodo;
+  const linhas = await _linhasFiltradas(per, intencao);
+  const rep = _itensDetalhe(linhas, 'repasses');
+  const op = _itensDetalhe(linhas, 'operacionais');
+  if (!rep.length && !op.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem detalhes de saídas em ${_descPer(per)}${_escopoTxt(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const totRep = rep.reduce((s, [, v]) => s + v, 0), totOp = op.reduce((s, [, v]) => s + v, 0);
+  const tot = totRep + totOp;
+  let texto = `**Saídas em ${_descPer(per)}${_escopoTxt(intencao)}** — total ${_moeda(tot)}: `;
+  if (rep.length) texto += `\n**Repasses (${_moeda(totRep)}):** ` + rep.slice(0, 10).map(([k, v]) => `${k} ${_moeda(v)} (${(v / tot * 100).toFixed(1)}%)`).join(' · ');
+  if (op.length) texto += `\n**Despesas operacionais (${_moeda(totOp)}):** ` + op.slice(0, 10).map(([k, v]) => `${k} ${_moeda(v)} (${(v / tot * 100).toFixed(1)}%)`).join(' · ');
+  const linhasTab = [
+    ...rep.slice(0, 12).map(([k, v]) => ['Repasse', k, _moeda(v), (v / tot * 100).toFixed(1) + '%']),
+    ...op.slice(0, 12).map(([k, v]) => ['Operacional', k, _moeda(v), (v / tot * 100).toFixed(1) + '%'])];
+  return { sucesso: true, tipo: 'detalhe_saidas', texto,
+    fala: `Repasses ${_moeda(totRep)}, operacionais ${_moeda(totOp)}.`,
+    tabela: { colunas: ['Tipo', 'Item', 'Valor', '%'], linhas: linhasTab },
+    grafico: { tipo: 'barra', titulo: 'Saídas', labels: ['Repasses', 'Operacionais'], datasets: [{ label: 'Saídas', dados: [totRep, totOp] }] } };
+}
+
+/* 42. arrecadação por semana/culto — melhor culto do período */
+async function _execArrecadacaoSemana(intencao) {
+  const per = intencao.periodo;
+  const porSem = {}; /* chave ym+nº → {rotulo, valor} */
+  for (const [a, m] of _listaMeses(per)) {
+    for (const r of await _movMes(a, m)) {
+      const aba = String(r.aba || '');
+      if (/FECHAMENTO/i.test(aba)) continue;
+      if (!_congBate(r.congregacao, intencao.congregacao) || !_consBate(r.conselho, intencao.conselho)) continue;
+      const nSem = aba.match(/(\d+)/); const ns = nSem ? +nSem[1] : 0;
+      const k = `${a * 12 + m}-${ns}`;
+      (porSem[k] ||= { rotulo: `${MESES[m - 1].slice(0, 3)}/${a} · ${aba.replace(/_/g, ' ')}`, valor: 0 }).valor += _num(r.total_entradas) || (_num(r.dizimos) + _num(r.ofertas));
+    }
+  }
+  const itens = Object.entries(porSem).sort((a, b) => a[0].localeCompare(b[0], 'pt-BR', { numeric: true })).map(([, v]) => v);
+  if (!itens.length) return { sucesso: true, tipo: 'sem_dados',
+    texto: `O movimento de ${_descPer(per)}${_escopoTxt(intencao)} só tem o fechamento mensal — sem detalhe por semana/culto.`,
+    fala: 'Sem detalhe semanal.', tabela: null, grafico: null };
+  const ordVal = [...itens].sort((a, b) => b.valor - a.valor);
+  const melhor = ordVal[0], pior = ordVal[ordVal.length - 1];
+  const total = itens.reduce((s, i) => s + i.valor, 0);
+  const texto = `**Arrecadação por semana em ${_descPer(per)}${_escopoTxt(intencao)}** — ${itens.length} semanas, ${_moeda(total)} no total.\n` +
+    `Melhor: **${melhor.rotulo}** com ${_moeda(melhor.valor)} · menor: ${pior.rotulo} com ${_moeda(pior.valor)} · média ${_moeda(total / itens.length)}.`;
+  return { sucesso: true, tipo: 'arrecadacao_semana', texto,
+    fala: `Melhor semana: ${melhor.rotulo}, ${_moeda(melhor.valor)}.`,
+    tabela: { colunas: ['Semana', 'Arrecadação'], linhas: itens.map(i => [i.rotulo, _moeda(i.valor)]) },
+    grafico: { tipo: 'barra', titulo: 'Arrecadação por semana', labels: itens.map(i => i.rotulo), datasets: [{ label: 'Entradas', dados: itens.map(i => i.valor) }] } };
+}
+
+/* 43. repasses por congregação — quem mais repassou */
+async function _execRankingRepasses(intencao) {
+  const per = intencao.periodo;
+  const linhas = await _linhasFiltradas(per, { ...intencao, congregacao: null });
+  const porCong = {};
+  for (const l of linhas) {
+    const g = (l.congregacao || '').trim() || '—';
+    for (const v of Object.values(l.det_s || {})) porCong[g] = (porCong[g] || 0) + _num(v);
+  }
+  const rank = Object.entries(porCong).filter(([, v]) => Math.abs(v) > 0.004).sort((a, b) => b[1] - a[1]);
+  if (!rank.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem repasses em ${_descPer(per)}${_escopoTxt(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const total = rank.reduce((s, [, v]) => s + v, 0);
+  const texto = `**Repasses por congregação em ${_descPer(per)}** (total ${_moeda(total)}): ` +
+    rank.map(([g, v]) => `${g} ${_moeda(v)} (${(v / total * 100).toFixed(0)}%)`).join(' · ');
+  return { sucesso: true, tipo: 'ranking_repasses', texto,
+    fala: `${rank[0][0]} repassou mais: ${_moeda(rank[0][1])}.`,
+    tabela: { colunas: ['Congregação', 'Repasses', '%'], linhas: rank.map(([g, v]) => [g, _moeda(v), (v / total * 100).toFixed(1) + '%']) },
+    grafico: { tipo: 'barra', titulo: 'Repasses por congregação', labels: rank.map(([g]) => g), datasets: [{ label: 'Repasses', dados: rank.map(([, v]) => v) }] } };
+}
+
+/* 44. repasse × despesa operacional */
+async function _execRepasseVsOp(intencao) {
+  const per = intencao.periodo;
+  const linhas = await _linhasFiltradas(per, intencao);
+  let rep = 0, op = 0;
+  for (const l of linhas) {
+    for (const v of Object.values(l.det_s || {})) rep += _num(v);
+    for (const v of Object.values(l.det_d || {})) op += _num(v);
+  }
+  const tot = rep + op;
+  if (!tot) return { sucesso: true, tipo: 'sem_dados', texto: `Sem saídas detalhadas em ${_descPer(per)}${_escopoTxt(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const pr = rep / tot * 100, po = op / tot * 100;
+  const texto = `Em ${_descPer(per)}${_escopoTxt(intencao)}: **repasses ${_moeda(rep)} (${pr.toFixed(1)}%)** × **despesas operacionais ${_moeda(op)} (${po.toFixed(1)}%)** — das saídas, ${rep > op ? 'o que mais sai é repasse' : 'o que mais sai é despesa operacional'}.`;
+  return { sucesso: true, tipo: 'repasse_vs_op', texto,
+    fala: `Repasse ${pr.toFixed(0)}%, operacional ${po.toFixed(0)}%.`,
+    tabela: { colunas: ['Tipo', 'Valor', '%'], linhas: [['Repasses', _moeda(rep), pr.toFixed(1) + '%'], ['Operacionais', _moeda(op), po.toFixed(1) + '%'], ['Total', _moeda(tot), '100%']] },
+    grafico: { tipo: 'barra', titulo: 'Repasse × Operacional', labels: ['Repasses', 'Operacionais'], datasets: [{ label: 'Saídas', dados: [rep, op] }] } };
 }
 
 const _plain = s => String(s || '').replace(/\*\*/g, '').replace(/_/g, '');
@@ -1925,7 +2031,8 @@ async function perguntar(texto) {
     intencao.membro_busca || (intencao.periodo && !intencao.periodo.implicito) ||
     ['ranking', 'extrato', 'membros', 'comparativo', 'dizimistas_analise', 'despesas_fixas', 'cadastro_membros',
      'maior_item', 'ranking_contas', 'pct_conta', 'ranking_saldo', 'contas_zeradas',
-     'conta_crescimento', 'ticket_medio', 'proporcao', 'detalhe_entradas'].includes(intencao.tipo));
+     'conta_crescimento', 'ticket_medio', 'proporcao', 'detalhe_entradas',
+     'detalhe_saidas', 'arrecadacao_semana', 'ranking_repasses', 'repasse_vs_op'].includes(intencao.tipo));
   if (SIA_CTX.ultimo && achouAlgo && ehCont && !['saudacao', 'vazio'].includes(intencao.tipo)) {
     intencao = _mesclarContexto(intencao, SIA_CTX.ultimo);
   }
@@ -1965,6 +2072,10 @@ async function perguntar(texto) {
     else if (intencao.tipo === 'ticket_medio') resposta = await _execTicketMedio(intencao);
     else if (intencao.tipo === 'proporcao') resposta = await _execProporcao(intencao);
     else if (intencao.tipo === 'detalhe_entradas') resposta = await _execDetalheEntradas(intencao);
+    else if (intencao.tipo === 'detalhe_saidas') resposta = await _execDetalheSaidas(intencao);
+    else if (intencao.tipo === 'arrecadacao_semana') resposta = await _execArrecadacaoSemana(intencao);
+    else if (intencao.tipo === 'ranking_repasses') resposta = await _execRankingRepasses(intencao);
+    else if (intencao.tipo === 'repasse_vs_op') resposta = await _execRepasseVsOp(intencao);
     else resposta = await _execTotalPeriodo(intencao);
   } catch (e) {
     resposta = { sucesso: false, tipo: 'erro', texto: 'Deu erro ao consultar os dados — tenta de novo.', fala: 'Erro na consulta.', tabela: null, grafico: null };
