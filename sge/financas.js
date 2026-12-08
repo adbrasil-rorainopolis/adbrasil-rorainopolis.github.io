@@ -9105,6 +9105,7 @@ window.dfRenderTela = async function(){
       <button id="df-sub-cartao" onclick="dfMudarSub('cartao')" class="df-sub flex-1 py-2 rounded-xl text-[10px] font-bold cursor-pointer transition"><i class="fa-solid fa-credit-card mr-0.5"></i> Cartão</button>
       <button id="df-sub-combustivel" onclick="dfMudarSub('combustivel')" class="df-sub flex-1 py-2 rounded-xl text-[10px] font-bold cursor-pointer transition"><i class="fa-solid fa-gas-pump mr-0.5"></i> Comb.</button>
       <button id="df-sub-listagem" onclick="dfMudarSub('listagem')" class="df-sub flex-1 py-2 rounded-xl text-[10px] font-bold cursor-pointer transition"><i class="fa-solid fa-list-ul mr-0.5"></i> Extrato</button>
+      <button id="df-sub-energia" onclick="dfMudarSub('energia')" class="df-sub flex-1 py-2 rounded-xl text-[10px] font-bold cursor-pointer transition"><i class="fa-solid fa-bolt mr-0.5"></i> Energia</button>
     </div>
     <div id="df-pane-contas" class="hidden space-y-3">
       <div class="border rounded-2xl p-3 space-y-2.5" style="background:var(--bg-card);border-color:var(--border-color)">
@@ -9170,6 +9171,17 @@ window.dfRenderTela = async function(){
       </div>
       <p id="df-total" class="text-right text-[11px] font-bold" style="color:#34d399">Total do repasse: ${brl(total)}</p>
     </div>
+    <div id="df-pane-energia" class="hidden space-y-3">
+      <div class="border rounded-2xl p-3 space-y-2.5" style="background:var(--bg-card);border-color:var(--border-color)">
+        <div class="flex items-center justify-between">
+          <p class="text-[10px] font-bold uppercase tracking-widest opacity-60"><i class="fa-solid fa-bolt text-amber-400 mr-1"></i>Energia elétrica — pagamento por congregação</p>
+          <span id="den-pendentes" class="text-[9px] font-bold"></span>
+        </div>
+        <p class="text-[9px] opacity-60 leading-relaxed">Célula <span class="text-red-400 font-bold">vazia</span> = possível boleto não pago ou não lançado no movimento. Toque no mês para rever.</p>
+        <div class="flex gap-1.5" id="den-periodos"></div>
+      </div>
+      <div id="den-corpo"></div>
+    </div>
     <div id="df-pane-listagem" class="hidden space-y-3">
       <div class="border rounded-2xl p-3 space-y-2.5" style="background:var(--bg-card);border-color:var(--border-color)">
         <p class="text-[10px] font-bold uppercase tracking-widest opacity-60"><i class="fa-solid fa-list-ul text-teal-400 mr-1"></i>Extrato de despesas do movimento — totais por tipo (agrupamento da DRE)</p>
@@ -9205,7 +9217,7 @@ let dflCache = null;
 
 window.dfMudarSub = function(sub){
   DF.sub = sub;
-  ['contas', 'cartao', 'combustivel', 'listagem'].forEach(s => {
+  ['contas', 'cartao', 'combustivel', 'listagem', 'energia'].forEach(s => {
     const pane = el('df-pane-' + s), btn = el('df-sub-' + s);
     if (pane) pane.classList.toggle('hidden', s !== sub);
     if (btn){
@@ -9218,7 +9230,118 @@ window.dfMudarSub = function(sub){
   if (sub === 'contas') dcpCarregar();
   if (sub === 'cartao') dctCarregar();
   if (sub === 'listagem' && !dflCache) dflCarregar();
+  if (sub === 'energia' && !denCache) denCarregar();
 };
+
+/* ============ Painel Energia — congregação × mês ============
+   Detecta conta de energia não paga / não lançada: grade das últimas
+   N competências, célula vazia = suspeita. Fonte: detalhes_despesas_
+   operacionais do movimento (mesma chave 'Energia' da DRE). */
+const DEN_EXC = ['assembleia geral', 'obreiros'];
+const DEN_NORM = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const _denEhEnergia = k => /\b(energia|luz|eletricidade|forca)\b/.test(DEN_NORM(k));
+let denCache = null;
+let denPeriodo = 6;
+
+async function _denCongregacoes(){
+  /* mesma lista canônica do repasse de combustível (ordem oficial) */
+  if (DF.linhas?.length) return DF.linhas;
+  const { porConselho } = await SGEG.mapaConselhos();
+  const linhas = [];
+  SGEG.ordenarConselhosG(Object.keys(porConselho || {})).forEach(cons => {
+    (porConselho[cons] || []).forEach(nome => {
+      const n = typeof nome === 'string' ? nome : (nome?.nome || '');
+      if (n && !DEN_EXC.includes(n.trim().toLowerCase())) linhas.push({ conselho: cons, nome: n });
+    });
+  });
+  return linhas;
+}
+
+/* meses de trás pra frente a partir de hoje: [{ano, mes, rotulo}] */
+function _denMeses(n){
+  const MESES = SGEG.MESES_G || ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  const out = []; const d = new Date();
+  for (let i = n - 1; i >= 0; i--){
+    const ref = new Date(d.getFullYear(), d.getMonth() - i, 1);
+    out.push({ ano: ref.getFullYear(), mes: MESES[ref.getMonth()], rotulo: MESES[ref.getMonth()].slice(0, 3) + '/' + String(ref.getFullYear()).slice(2) });
+  }
+  return out;
+}
+
+async function denCarregar(){
+  const corpo = el('den-corpo');
+  if (!corpo) return;
+  corpo.innerHTML = '<p class="text-center text-xs py-8 opacity-60"><span class="spin inline-block mr-2"></span>Carregando movimento…</p>';
+  const periodos = [3, 6, 12];
+  el('den-periodos').innerHTML = periodos.map(n =>
+    `<button onclick="denMudarPeriodo(${n})" class="flex-1 py-2 rounded-xl text-[10px] font-bold cursor-pointer transition" style="background:${denPeriodo === n ? '#d97706' : 'var(--bg-card)'};color:${denPeriodo === n ? '#fff' : 'var(--text-main)'};border:${denPeriodo === n ? 'none' : '1px solid var(--border-color)'}">${n} meses</button>`).join('');
+  const meses = _denMeses(denPeriodo);
+  const congs = await _denCongregacoes();
+  /* grade[cong][mesKey] = valor da energia no mês */
+  const grade = {}; congs.forEach(c => { grade[c.nome] = {}; });
+  let erro = null;
+  for (const m of meses){
+    let linhas = [];
+    try {
+      const res = await api('carregar_movimento_financeiro', { ano: String(m.ano), mes: m.mes }, sessao()?.token);
+      linhas = res?.movimentos || res?.registros || res?.dados || res?.linhas || [];
+    } catch(e){ erro = e.message; break; }
+    linhas.forEach(r => {
+      const cong = (r.congregacao || r.nome_congregacao || '').trim();
+      if (!cong || !grade[cong]) return;
+      let v = 0;
+      Object.entries(r.detalhes_despesas_operacionais || {}).forEach(([k, val]) => {
+        if (_denEhEnergia(k)) v += Number(val) || 0;
+      });
+      const key = m.ano + '-' + m.mes;
+      grade[cong][key] = (grade[cong][key] || 0) + v;
+    });
+  }
+  denCache = { meses, congs, grade, erro };
+  denRender();
+}
+
+window.denMudarPeriodo = function(n){
+  denPeriodo = n; denCache = null; denCarregar();
+};
+
+function denRender(){
+  const corpo = el('den-corpo');
+  if (!corpo || !denCache) return;
+  const { meses, congs, grade, erro } = denCache;
+  if (erro){
+    corpo.innerHTML = `<p class="text-center text-xs py-8 text-red-500">${esc(erro)}</p>`;
+    return;
+  }
+  const mesKeys = meses.map(m => m.ano + '-' + m.mes);
+  /* totais e pendências */
+  let pendentes = 0;
+  const linhasHtml = congs.map(c => {
+    const vals = mesKeys.map(k => grade[c.nome][k] || 0);
+    const zeros = vals.filter(v => v <= 0.004).length;
+    pendentes += zeros;
+    const cells = vals.map((v, i) => {
+      const vazio = v <= 0.004;
+      return `<td class="text-center py-2 px-1.5 text-[10px] ${vazio ? 'bg-red-500/10' : ''}" style="border-left:1px solid var(--border-color)" title="${esc(c.nome)} · ${meses[i].rotulo}">${vazio ? '<span class="text-red-400 font-bold">—</span>' : `<span class="font-bold" style="color:var(--text-main)">${v.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</span>`}</td>`;
+    }).join('');
+    const badge = zeros ? `<span class="ml-1.5 px-1.5 py-0.5 rounded-md text-[8px] font-black bg-red-500/20 text-red-400">${zeros} pend.</span>` : '';
+    return `<tr class="border-t" style="border-color:var(--border-color)">
+      <td class="py-2 px-2.5 text-[10px] font-bold whitespace-nowrap" style="color:var(--text-main)">${esc(c.nome)}${badge}<span class="block text-[8px] font-normal opacity-50">${esc(c.conselho)}</span></td>${cells}
+    </tr>`;
+  }).join('');
+  el('den-pendentes').innerHTML = pendentes ? `<span class="text-red-400">${pendentes} mês(es) sem lançamento</span>` : `<span class="text-emerald-400">tudo lançado</span>`;
+  corpo.innerHTML = `
+    <div class="border rounded-2xl overflow-x-auto" style="background:var(--bg-card);border-color:var(--border-color)">
+      <table class="w-full" style="min-width:${140 + meses.length * 64}px">
+        <thead><tr class="border-b" style="border-color:var(--border-color)">
+          <th class="text-left py-2 px-2.5 text-[9px] font-black uppercase tracking-widest" style="color:var(--text-muted)">Congregação</th>
+          ${meses.map(m => `<th class="text-center py-2 px-1.5 text-[9px] font-black uppercase tracking-widest" style="color:var(--text-muted);border-left:1px solid var(--border-color)">${m.rotulo}</th>`).join('')}
+        </tr></thead>
+        <tbody>${linhasHtml}</tbody>
+      </table>
+    </div>
+    <p class="text-[9px] opacity-50 px-1">Valores em R$ · fonte: movimento financeiro (detalhes de despesas operacionais) · congregações excluídas: Assembleia Geral e Obreiros.</p>`;
+}
 
 window.dflCarregar = async function(){
   const corpo = el('dfl-corpo');
