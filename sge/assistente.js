@@ -859,6 +859,10 @@ async function interpretar(texto) {
   if (t.split(' ').length <= 4 && /^(para|parar|pode parar|para ai|para por ai|cancela|cancelar|deixa|deixa quieto|deixa pra la|deixa isso|esquece|esquece tudo|esquece isso|para de falar|quieto|chega|chega disso|anula|volta|desfaz|apaga|limpa|zera|recomeca|reinicia|novo assunto|muda de assunto|outra coisa|mudando de assunto|trocando de assunto)\b/.test(t)) {
     intencao.tipo = 'cancelar'; intencao.confianca = 0.95; return intencao;
   }
+  /* 'copia esse valor' → último valor respondido vai pro clipboard */
+  if (/^(?:copia\w*|me\s+copia|anota\w*|pode\s+copiar|manda\s+copiar|passa\s+pra\s+area\s+de\s+transferencia)\b/.test(t) && t.split(' ').length <= 6) {
+    intencao.tipo = 'copiar'; intencao.confianca = 0.95; return intencao;
+  }
   intencao.media = /\bmedia\b|\bpor mes\b|\bem media\b/.test(t);
 
   const palavras = t.match(/[a-z]+/g) || [];
@@ -871,6 +875,32 @@ async function interpretar(texto) {
   }
 
   await Catalogo.carregar();
+
+  /* deep-link: 'abre o lançamento de outubro da Sede', 'abre a semana 2' → grade já filtrada */
+  if (/^(?:abre|abrir|abro|mostr\w*|me\s+mostra|leva|me\s+leva|vai|va|ir)\s+(?:o\s+|a\s+|os\s+|as\s+|pra\s+|pro\s+|na\s+|no\s+)?(?:grade\s+de\s+|planilha\s+de\s+)?(?:lancamentos?|semanais?|semana|grade|planilha)\b/.test(t) &&
+      !/\b(envio|conferencia|caixa|relatorio|prestacao|livro)\b/.test(t)) {
+    intencao.tipo = 'acao'; intencao.acao = 'abrir';
+    intencao.tela = MAPA_UI.find(x => x.nome === 'Lançamentos Semanais')
+      || { mod: 'dizimistas', aba: 'semanal', nome: 'Lançamentos Semanais' };
+    intencao.abrir_filtros = true;
+    intencao.congregacao = Catalogo.localizar(t);
+    intencao.periodo = _extrairPeriodo(t, await _anosDisponiveis());
+    const mSem = t.match(/\bsemana\s*(\d)\b/);
+    if (mSem) intencao.abrir_semana = 'Semana ' + mSem[1];
+    intencao.confianca = 0.92; return intencao;
+  }
+
+  /* 'abre o cadastro do irmão X' / 'abre a ficha da Maria' → rol filtrado pelo nome */
+  const mAbreCad = t.match(/^(?:abre|abrir|mostr\w*|me\s+mostra|ver|ve|consulta|me\s+leva|leva)\s+(?:o\s+|a\s+|os\s+|as\s+)?(?:no\s+|na\s+)?(?:cadastro|ficha|perfil|dados)\s*(?:d[aeo]s?\s+)?(?:irmao|irma|membro|dizimista|obreiro)?\s*([a-z]+(?:\s+[a-z]+){0,4})?/);
+  if (mAbreCad) {
+    let nome = (mAbreCad[1] || '').replace(/\s+(?:em|de|do|da|no|na|e)\b.*$/, '').trim();
+    if (/^(membros?|irmaos?|dizimistas?|congregados?|todos?|geral|campo|igreja|sede)$/.test(nome)) nome = '';
+    intencao.tipo = 'acao'; intencao.acao = 'abrir';
+    intencao.tela = MAPA_UI.find(x => x.nome === 'Rol de Dizimistas')
+      || { mod: 'dizimistas', aba: 'rol', nome: 'Rol de Dizimistas' };
+    if (nome) intencao.membro_busca = nome;
+    intencao.confianca = 0.9; return intencao;
+  }
 
   /* ação de navegação: "abre o financeiro", "vai pra gestão", "abre a tela de membros" */
   const mAbrir = t.match(/^(?:abre|abra|abrir|vai|va|leva(?:-me)?|me leva|ir pra|ir para)\s+(?:a\s+|o\s+|pra\s+|para\s+|no\s+|na\s+)?(?:tela\s+(?:de|do|da)\s+|modulo\s+(?:de|do|da)\s+)?([a-z]+)/);
@@ -1042,9 +1072,17 @@ async function interpretar(texto) {
      saldo por congregação, contas zeradas, crescimento, ticket médio,
      proporção dízimo×oferta e detalhe de entradas. */
   if (['total_periodo', 'extrato', 'comparativo'].includes(intencao.tipo)) {
+    /* ---------- bloco 6: 'relatório do conselho 2', 'gera o relatório do campo' ----------
+       documento multi-congregação com entradas/saídas/saldo por congregação */
+    if (intencao.tipo === 'extrato' && /\brelatorio\b/.test(t) &&
+        (intencao.conselho || /\bconselho\b|\brelatorio\s+(geral|completo|do\s+campo|da\s+igreja|de\s+congregac\w+|de\s+cada\s+congregac\w+)\b/.test(t))) {
+      intencao.tipo = 'relatorio_conselho';
+      if (/\b(gera|gerar|imprim\w*|pdf|exporta\w*|mand\w*|baix\w*|faz|fazer)\b/.test(t)) intencao.acao = 'pdf';
+    }
     const mMaior = t.match(/\b(maior|menor|mais alta|mais baixa|mais car[ao])\s+(despesa|entrada|conta|saida|gasto|lancamento|receita|oferta|dizimo)\b/) ||
                    t.match(/\b(despesa|entrada|conta|saida|gasto|lancamento)\s+(maior|menor|mais alta|mais car[ao])\b/);
-    if (mMaior) {
+    if (intencao.tipo === 'relatorio_conselho') { /* já resolvido acima */ }
+    else if (mMaior) {
       intencao.tipo = 'maior_item';
       const alvo2 = mMaior[2] || '';
       intencao.maior_lado = /entrada|oferta|receita|dizimo/.test(alvo2) ? 'entradas' : (/lancamento/.test(alvo2) ? 'ambos' : 'saidas');
@@ -1095,11 +1133,14 @@ async function interpretar(texto) {
   /* ações de saída: pdf / compartilhar / exportar log de aprendizado */
   if (/\b(log de aprendiz|exporta(r|e)? o log|baixa(r|e)? o log|me manda o log|ver o log|mostra o log)\b/.test(t)) {
     intencao.acao = 'log';
+  } else if (/\b(csv|xlsx?|excel|planilha)\b|\bexporta\w*\s+(a\s+|o\s+)?(tabela|lista|dados|grade|planilha)\b|\b(?:compartilh\w*|manda\w*|envi\w*|baix\w*)\s+(a\s+|o\s+)?(tabela|grade|lista)\b/.test(t)) {
+    intencao.acao = 'csv';
   } else if (/\b(em\s+pdf|num\s+pdf|gera(r|e)?\s+(um\s+|o\s+)?pdf|exporta(r|e)?\b|imprim\w+|baixa(r|e)?\s+(o\s+|esse\s+|isso\s+)?(em\s+)?pdf)\b/.test(t)) {
     intencao.acao = 'pdf';
-  } else if (/\b(compartilh\w+|manda(r|e)?\s+pra\s+mim|envia(r|e)?\s+pra\s+mim|whatsapp|zap)\b/.test(t)) {
+  } else if (/\b(compartilh\w+|manda(r|e)?\s+pra\s+mim|envia(r|e)?\s+pra\s+mim|whatsapp|zap|wpp)\b/.test(t)) {
     intencao.acao = 'compartilhar';
   }
+  intencao.whats = /\b(whats\w*|wpp|zap)\b/.test(t);
 
   let score = 0.35;
   if (intencao.metrica) score += 0.35;
@@ -1332,7 +1373,8 @@ async function _execExtrato(intencao) {
     + (per.semanas || per.grao_dia ? ' _O fechamento financeiro é mensal — exibindo o mês inteiro._' : '');
   const meses = chavesMes;
   const grafico = meses.length > 1 ? { tipo: 'linha', titulo: `Saldo — ${per.descricao}`, labels: meses.map(k => { const [a, m] = k.split('-'); return `${MESES[+m - 1].slice(0, 3)}/${String(a).slice(2)}`; }), datasets: [{ label: 'Saldo do campo', dados: meses.map(k => Math.round(ordemMes[k] * 100) / 100) }] } : null;
-  return { sucesso: true, tipo: 'extrato', texto, fala: `Extrato de ${alvo}: ${_moeda(totE)} de entradas, ${_moeda(totS)} de saídas.`, tabela, grafico };
+  return { sucesso: true, tipo: 'extrato', texto, fala: `Extrato de ${alvo}: ${_moeda(totE)} de entradas, ${_moeda(totS)} de saídas.`, tabela, grafico,
+    titulo: `Extrato financeiro — ${alvo} — ${per.descricao}` };
 }
 
 async function _execRanking(intencao) {
@@ -1357,7 +1399,8 @@ async function _execRanking(intencao) {
   const tabela = { colunas: ['#', 'Congregação', rotulo], linhas: ranking.map(([n, v], i) => [i + 1, n, _moeda(v)]) };
   const grafico = { tipo: 'barra', titulo: `${rotulo} por congregação`, labels: ranking.map(x => x[0]), datasets: [{ label: rotulo, dados: ranking.map(x => Math.round(x[1] * 100) / 100) }] };
   const [n1, v1] = ranking[0];
-  return { sucesso: true, tipo: 'ranking', texto, fala: `Em primeiro lugar: ${n1} com ${_moeda(v1)}.`, tabela, grafico };
+  return { sucesso: true, tipo: 'ranking', texto, fala: `Em primeiro lugar: ${n1} com ${_moeda(v1)}.`, tabela, grafico,
+    titulo: `Ranking de ${rotulo} por congregação — ${per.descricao}` };
 }
 
 async function _execMembros(intencao) {
@@ -1440,7 +1483,8 @@ async function _execDizimosMembro(intencao) {
     + (destinos.length ? ` Destino: ${destinos.join(', ')}.` : '');
   const grafico = { tipo: 'barra', titulo: `Lançamentos — ${mem.nome}`, labels: lancs.map(r => `${String(r.mes).slice(0, 3)}·${r.semana}`), datasets: [{ label: 'Valor', dados: lancs.map(r => _num(r.valor)) }] };
   return { sucesso: true, tipo: 'dizimos_membro', texto,
-    fala: `${mem.nome} tem ${lancs.length} lançamentos, total ${_moeda(total)}. Contribuiu em ${mesesContrib.size} de ${mesesPeriodo.length} meses.`, tabela, grafico };
+    fala: `${mem.nome} tem ${lancs.length} lançamentos, total ${_moeda(total)}. Contribuiu em ${mesesContrib.size} de ${mesesPeriodo.length} meses.`, tabela, grafico,
+    titulo: `Extrato de fidelidade — ${mem.nome} — ${per.descricao}` };
 }
 
 /* ---------- comparativo / tendências / projeção ---------- */
@@ -1679,8 +1723,41 @@ function _execAbrir(intencao) {
     /* aba dentro do módulo — finAba cobre financeiro E dizimistas; gestaoAba cobre gestão */
     if (entrada?.aba) setTimeout(() => {
       try {
+        /* deep-link com filtro — mobile: estado F antes do render da aba */
+        const ehSemanal = entrada.nome === 'Lançamentos Semanais' || entrada.aba === 'semanal' || entrada.aba === 'lancamentos';
+        const ehRol = entrada.nome === 'Rol de Dizimistas' || entrada.aba === 'rol' || entrada.aba === 'membros';
+        const per = intencao.periodo;
+        if (ehSemanal && typeof F !== 'undefined' && F.sem) {
+          if (per && per.ano_ini === per.ano_fim && per.mes_ini === per.mes_fim) {
+            F.sem.ano = String(per.ano_ini); F.sem.mes = MESES[per.mes_ini - 1];
+          }
+          if (intencao.congregacao) F.sem.congregacao = intencao.congregacao;
+          if (intencao.abrir_semana) F.sem.semana = intencao.abrir_semana;
+        }
+        if (ehRol && intencao.membro_busca && typeof F !== 'undefined' && F.filtros) {
+          F.filtros.busca = intencao.membro_busca;
+          F.filtros.status = 'Todos'; F.filtros.conselho = 'Todos'; F.filtros.congregacao = 'Todas';
+        }
         if (mod === 'gestao' && typeof gestaoAba === 'function') gestaoAba(entrada.aba);
         else if (typeof finAba === 'function') finAba(entrada.aba);
+        /* deep-link com filtro — desktop: inputs filtro-* criados pelo render da aba */
+        if (ehSemanal) setTimeout(() => {
+          try {
+            const setV = (id, v) => { const e2 = document.getElementById(id); if (e2 && v) e2.value = v; };
+            if (per && per.ano_ini === per.ano_fim && per.mes_ini === per.mes_fim) {
+              setV('filtro-lanc-ano', String(per.ano_ini)); setV('filtro-lanc-mes', MESES[per.mes_ini - 1]);
+            }
+            if (intencao.abrir_semana) setV('filtro-lanc-semana', intencao.abrir_semana.replace(/Semana\s*/i, '') + 'ª Semana');
+            if (intencao.congregacao) setV('filtro-lanc-congregacao', intencao.congregacao);
+            if (typeof carregarTabelaLancamentos === 'function') carregarTabelaLancamentos();
+          } catch (e) {}
+        }, 500);
+        if (ehRol && intencao.membro_busca) setTimeout(() => {
+          try {
+            const e2 = document.getElementById('filtro-membros-busca'); if (e2) e2.value = intencao.membro_busca;
+            if (typeof carregarTabelaMembros === 'function') carregarTabelaMembros();
+          } catch (e) {}
+        }, 500);
       } catch (e) {}
     }, 450);
     if (typeof toast === 'function') toast(`Abrindo ${nome}…`);
@@ -2181,29 +2258,98 @@ async function _execRepasseVsOp(intencao) {
 
 const _plain = s => String(s || '').replace(/\*\*/g, '').replace(/_/g, '');
 
+/* 58. 'copia esse valor' → último valor/resposta no clipboard */
+async function _execCopiar() {
+  const r = SIA_CTX.ultima_resp;
+  if (!r) return { sucesso: true, tipo: 'acao', texto: 'Ainda não respondi nada nessa conversa pra copiar.', fala: 'Nada pra copiar ainda.', tabela: null, grafico: null };
+  const vals = [..._plain(r.texto).matchAll(/R\$\s*[\d.,]+/g)].map(m => m[0]);
+  const payload = vals.length ? (vals.length === 1 ? vals[0] : vals.join(' · ')) : _plain(r.texto);
+  try {
+    await navigator.clipboard.writeText(payload);
+    return { sucesso: true, tipo: 'acao', texto: `Copiei **${payload.slice(0, 80)}${payload.length > 80 ? '…' : ''}** pra área de transferência.`, fala: 'Copiado.', tabela: null, grafico: null };
+  } catch (e) {
+    return { sucesso: true, tipo: 'acao', texto: `Não consegui acessar a área de transferência — o valor é **${payload.slice(0, 80)}**.`, fala: 'Não consegui copiar.', tabela: null, grafico: null };
+  }
+}
+
+/* 60. relatório do conselho/campo — documento multi-congregação (entradas × saídas × saldo) */
+async function _execRelatorioConselho(intencao) {
+  const per = intencao.periodo;
+  const linhas = await _linhasFiltradas(per, { ...intencao, congregacao: null });
+  if (!linhas.length) return { sucesso: true, tipo: 'sem_dados',
+    texto: `Sem dados ${_escopoTxt(intencao)} em ${_descPer(per)}.`, fala: 'Sem dados para o relatório.', tabela: null, grafico: null };
+  const porCong = {};
+  for (const l of linhas) {
+    const g = (l.congregacao || '').trim() || '—';
+    const a = porCong[g] ||= { ent: 0, sai: 0, saldo: 0 };
+    a.ent += l.total_entradas; a.sai += l.total_despesas; a.saldo = l.saldo_campo;
+  }
+  const rank = Object.entries(porCong).sort((x, y) => y[1].ent - x[1].ent);
+  const totE = rank.reduce((s, [, v]) => s + v.ent, 0), totS = rank.reduce((s, [, v]) => s + v.sai, 0);
+  const escopo = intencao.conselho || 'Todo o campo';
+  return { sucesso: true, tipo: 'relatorio_conselho',
+    titulo: `Relatório financeiro — ${escopo} — ${per.descricao}`,
+    texto: `**Relatório — ${escopo} · ${_descPer(per)}** — ${rank.length} congregações: ${_moeda(totE)} de entradas, ${_moeda(totS)} de saídas.`,
+    fala: `Relatório do ${escopo}: ${rank.length} congregações, ${_moeda(totE)} de entradas.`,
+    tabela: { colunas: ['Congregação', 'Entradas', 'Saídas', 'Saldo'],
+      linhas: [...rank.map(([g, v]) => [g, _moeda(v.ent), _moeda(v.sai), _moeda(v.saldo)]), ['TOTAL', _moeda(totE), _moeda(totS), '—']] },
+    grafico: { tipo: 'barra', titulo: `Entradas — ${escopo}`, labels: rank.map(([g]) => g), datasets: [{ label: 'Entradas', dados: rank.map(([, v]) => Math.round(v.ent * 100) / 100) }] },
+    sugestoes: ['em pdf', 'compartilha', 'exporta a tabela em csv'] };
+}
+
 async function _siaGerarPdf(resp, intencao) {
   const JsPDF = window.jspdf && window.jspdf.jsPDF;
   if (!JsPDF) { resp.texto += '\n\n_Não consegui gerar o PDF — biblioteca não carregou._'; return; }
   try {
     const doc = new JsPDF({ unit: 'mm', format: 'a4' });
-    doc.setFontSize(14); doc.text(`SGE · ${SIA_NOME} — consulta`, 14, 15);
-    doc.setFontSize(9); doc.setTextColor(120);
-    doc.text(`Pergunta: ${_plain(intencao.pergunta || '')}  ·  ${new Date().toLocaleString('pt-BR')}`, 14, 21);
+    const tituloDoc = _plain(resp.titulo || intencao.pergunta || 'Consulta');
+    doc.setFontSize(13); doc.text('AD BRASIL — CAMPO DE RORAINÓPOLIS/RR', 14, 14);
+    doc.setFontSize(11); doc.setTextColor(60);
+    doc.text(doc.splitTextToSize(tituloDoc, 182), 14, 21);
+    doc.setFontSize(8); doc.setTextColor(120);
+    doc.text(`Emitido por ${SIA_NOME} · SGE · ${new Date().toLocaleString('pt-BR')}`, 14, 28);
     doc.setTextColor(0); doc.setFontSize(10);
     const corpo = doc.splitTextToSize(_plain(resp.texto), 182);
-    doc.text(corpo, 14, 30);
+    doc.text(corpo, 14, 35);
     if (resp.tabela?.linhas?.length && doc.autoTable) {
       doc.autoTable({ head: [resp.tabela.colunas], body: resp.tabela.linhas.map(l => l.map(c => String(c))),
-        startY: 30 + corpo.length * 4.6 + 4, styles: { fontSize: 8 } });
+        startY: 35 + corpo.length * 4.6 + 4, styles: { fontSize: 8 },
+        headStyles: { fillColor: [60, 60, 60] } });
     }
     doc.save(`sia_${resp.tipo || 'consulta'}.pdf`);
     resp.texto += '\n\n_PDF gerado — confira seus downloads._';
   } catch (e) { resp.texto += '\n\n_Falha ao gerar o PDF._'; }
 }
 
-async function _siaCompartilhar(resp) {
+/* 53. 'compartilha a tabela' / 'exporta em csv' → arquivo .csv (Excel abre direto) */
+async function _siaExportCsv(resp) {
+  if (!resp.tabela?.linhas?.length) { await _siaCompartilhar(resp, null); resp.texto += ' _(sem tabela — mandei o texto.)_'; return; }
+  const csv = [resp.tabela.colunas, ...resp.tabela.linhas]
+    .map(l => l.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+  try {
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `sia_${resp.tipo || 'tabela'}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(a.href); } catch (e) {} }, 4000);
+    resp.texto += '\n\n_Tabela exportada em CSV — confira seus downloads._';
+  } catch (e) {
+    try { await navigator.clipboard.writeText(csv); resp.texto += '\n\n_CSV copiado pra área de transferência — cole no Excel._'; }
+    catch (e2) { resp.texto += '\n\n_Não consegui exportar a tabela._'; }
+  }
+}
+
+/* 59. 'manda por whatsapp' → wa.me direto; senão share/clipboard */
+async function _siaCompartilhar(resp, intencao) {
   const plain = _plain(resp.texto) + (resp.tabela?.linhas?.length
     ? '\n\n' + resp.tabela.colunas.join(' | ') + '\n' + resp.tabela.linhas.map(l => l.join(' | ')).join('\n') : '');
+  if (intencao?.whats) {
+    try {
+      window.open('https://wa.me/?text=' + encodeURIComponent(plain), '_blank');
+      resp.texto += '\n\n_Abri o WhatsApp com a mensagem pronta — é só escolher o contato._';
+      return;
+    } catch (e) { /* cai pro share genérico */ }
+  }
   try {
     if (navigator.share) { await navigator.share({ title: `SGE · ${SIA_NOME}`, text: plain }); resp.texto += '\n\n_Compartilhado._'; }
     else { await navigator.clipboard.writeText(plain); resp.texto += '\n\n_Copiei pra área de transferência — cole onde quiser._'; }
@@ -2401,7 +2547,8 @@ async function perguntar(texto) {
     ['ranking', 'extrato', 'membros', 'comparativo', 'dizimistas_analise', 'despesas_fixas', 'cadastro_membros',
      'maior_item', 'ranking_contas', 'pct_conta', 'ranking_saldo', 'contas_zeradas',
      'conta_crescimento', 'ticket_medio', 'proporcao', 'detalhe_entradas',
-     'detalhe_saidas', 'arrecadacao_semana', 'ranking_repasses', 'repasse_vs_op'].includes(intencao.tipo));
+     'detalhe_saidas', 'arrecadacao_semana', 'ranking_repasses', 'repasse_vs_op',
+     'copiar', 'relatorio_conselho'].includes(intencao.tipo));
   if (SIA_CTX.ultimo && ehCont && (achouAlgo || RE_CONTINUACAO.test(t) || intencao.media) &&
       !['saudacao', 'vazio'].includes(intencao.tipo)) {
     intencao = _mesclarContexto(intencao, SIA_CTX.ultimo);
@@ -2409,7 +2556,12 @@ async function perguntar(texto) {
 
   let resposta;
   try {
-    if (intencao.tipo === 'repete') {
+    /* 'exporta isso em csv', 'manda por whatsapp' sem contexto próprio → opera
+       sobre a última resposta de dados (não vale pra ação 'log') */
+    if (['csv', 'pdf', 'compartilhar'].includes(intencao.acao) &&
+        ['indefinido', 'vazio'].includes(intencao.tipo) && SIA_CTX.ultima_resp) {
+      resposta = { ...SIA_CTX.ultima_resp };
+    } else if (intencao.tipo === 'repete') {
       resposta = SIA_CTX.ultima_resp
         ? { ...SIA_CTX.ultima_resp }
         : { sucesso: true, tipo: 'sem_dados', texto: 'Ainda não respondi nada nessa conversa pra repetir.', fala: 'Nada pra repetir ainda.', tabela: null, grafico: null };
@@ -2418,6 +2570,7 @@ async function perguntar(texto) {
       try { speechSynthesis.cancel(); } catch (e) {}
       resposta = { sucesso: true, tipo: 'saudacao', texto: 'Feito — parei e limpei o contexto. Pode perguntar outra coisa.', fala: 'Pronto.', tabela: null, grafico: null };
     } else if (intencao.acao === 'log') resposta = _execExportLog();
+    else if (intencao.tipo === 'copiar') resposta = await _execCopiar();
     else if (intencao.tipo === 'acao') resposta = _execAbrir(intencao);
     else if (intencao.tipo === 'vazio') resposta = _execIndefinido(intencao, SIA_CTX.falhas);
     else if (intencao.tipo === 'saudacao') resposta = _execSaudacao(intencao);
@@ -2446,14 +2599,16 @@ async function perguntar(texto) {
     else if (intencao.tipo === 'arrecadacao_semana') resposta = await _execArrecadacaoSemana(intencao);
     else if (intencao.tipo === 'ranking_repasses') resposta = await _execRankingRepasses(intencao);
     else if (intencao.tipo === 'repasse_vs_op') resposta = await _execRepasseVsOp(intencao);
+    else if (intencao.tipo === 'relatorio_conselho') resposta = await _execRelatorioConselho(intencao);
     else resposta = await _execTotalPeriodo(intencao);
   } catch (e) {
     resposta = { sucesso: false, tipo: 'erro', texto: 'Deu erro ao consultar os dados — tenta de novo.', fala: 'Erro na consulta.', tabela: null, grafico: null };
   }
 
-  /* pós-ações: gerar pdf / compartilhar a resposta obtida */
+  /* pós-ações: gerar pdf / exportar csv / compartilhar a resposta obtida */
   if (resposta.sucesso && intencao.acao === 'pdf') await _siaGerarPdf(resposta, intencao);
-  else if (resposta.sucesso && intencao.acao === 'compartilhar') await _siaCompartilhar(resposta);
+  else if (resposta.sucesso && intencao.acao === 'csv') await _siaExportCsv(resposta);
+  else if (resposta.sucesso && intencao.acao === 'compartilhar') await _siaCompartilhar(resposta, intencao);
 
   /* log de aprendizado: falhas e baixa confiança viram insumo pra melhoria */
   if (intencao.tipo === 'indefinido' || intencao.tipo === 'vazio') _siaLog('nao_entendi', { pergunta: texto });
@@ -2464,7 +2619,7 @@ async function perguntar(texto) {
   if (resposta.tipo === 'desambiguacao' && resposta.sugestoes?.length) SIA_CTX.pendentes = resposta.sugestoes;
   else if (resposta.tipo !== 'desambiguacao') SIA_CTX.pendentes = null;
 
-  if (['indefinido', 'saudacao', 'desambiguacao', 'repete', 'cancelar', 'acao', 'localizar_ui'].includes(intencao.tipo) || !resposta.sucesso) {
+  if (['indefinido', 'saudacao', 'desambiguacao', 'repete', 'cancelar', 'acao', 'copiar', 'localizar_ui'].includes(intencao.tipo) || !resposta.sucesso) {
     /* não guarda contexto de falhas */
   } else {
     SIA_CTX.falhas = 0;
