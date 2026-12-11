@@ -2455,7 +2455,7 @@ function rcRenderTela(){
         </div>
       </div>
     </div>${RCM_CSS}
-    <button id="rcm-fab" onclick="rcmNovo()" title="Novo relatório" class="fixed z-[70] flex items-center justify-center" style="right:16px;bottom:96px;width:54px;height:54px;border-radius:50%;background:linear-gradient(135deg,var(--color-primary-hover),var(--color-primary));color:#fff;font-size:20px;box-shadow:0 10px 24px rgba(217,119,6,.45)"><i class="fa-solid fa-plus"></i></button>`;
+    <button id="rcm-fab" onclick="rcmNovo()" title="Novo relatório" class="fixed z-[70] flex items-center justify-center" style="right:16px;bottom:96px;width:56px;height:56px;border-radius:18px;background:linear-gradient(135deg,var(--color-primary-hover),var(--color-primary));color:#fff;font-size:22px;box-shadow:0 10px 24px rgba(217,119,6,.45)"><i class="fa-solid fa-file-invoice"></i><span style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:#fff;color:var(--color-primary);font-size:11px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.3)"><i class="fa-solid fa-plus"></i></span></button>`;
   rcPopularCongregacoes();
   rcmRenderLista();
   rcmAplicarModo();

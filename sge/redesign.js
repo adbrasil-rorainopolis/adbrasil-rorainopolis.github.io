@@ -1,13 +1,13 @@
 /* ============================================================
-   REDESIGN (beta) — nova cara do Panorama, só para o dono da SIA.
-   Mesma chave de gate da SIA: SIA.autorizado(). Liga/desliga no
-   menu de engrenagem ("Novo visual"). Persiste em sge_rd.
+   REDESIGN — nova cara do Panorama e dos módulos, para todos.
+   Liga/desliga no menu de engrenagem ("Novo modo"). Persiste em
+   sge_rd. A SIA segue gateada à parte (SIA.autorizado()).
    ============================================================ */
 (function () {
   const LS_RD = 'sge_rd';
   const rdAtivo = () => {
-    try { return !!(window.SIA && SIA.autorizado && SIA.autorizado()) && localStorage.getItem(LS_RD) !== '0'; }
-    catch (e) { return false; }
+    try { return localStorage.getItem(LS_RD) !== '0'; }
+    catch (e) { return true; }
   };
   window.rdAtivo = rdAtivo;
 
@@ -102,8 +102,6 @@
     const menu = document.getElementById('menu-engrenagem');
     if (!menu) return;
     let item = document.getElementById('rd-menu-item');
-    const autorizado = (() => { try { return !!(window.SIA && SIA.autorizado && SIA.autorizado()); } catch (e) { return false; } })();
-    if (!autorizado) { if (item) item.remove(); return; }
     if (!item) {
       item = document.createElement('div');
       item.id = 'rd-menu-item';
@@ -125,8 +123,10 @@
       };
     }
     const on = rdAtivo();
+    const autorizado = (() => { try { return !!(window.SIA && SIA.autorizado && SIA.autorizado()); } catch (e) { return false; } })();
+    const rotulo = autorizado ? `Novo modo (visual + ${(window.SIA && SIA.nome) || 'SIA'})` : 'Novo modo';
     item.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles text-sm" style="color:${on ? 'var(--color-primary)' : 'var(--text-muted)'}"></i>
-      <span style="color:var(--text-main)">Novo modo (visual + ${(window.SIA && SIA.nome) || 'SIA'})</span>
+      <span style="color:var(--text-main)">${rotulo}</span>
       <span class="ml-auto text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full"
         style="background:${on ? 'var(--color-primary-light)' : 'var(--bg-input)'};color:${on ? 'var(--color-primary)' : 'var(--text-muted)'}">${on ? 'Ativo' : 'Desligado'}</span>`;
   }
