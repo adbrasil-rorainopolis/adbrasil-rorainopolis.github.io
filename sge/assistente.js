@@ -850,12 +850,17 @@ const RE_PREFIXO = /^(?:por favor|sera que|me faz o favor de|faz o favor(?:\s+de
 const _limparPrefixos = t => { let out = t; for (let i = 0; i < 2; i++) out = out.replace(RE_PREFIXO, ''); return out.trim(); };
 
 async function interpretar(texto) {
-  const t = _limparPrefixos(_norm(texto));
+  const tOrig = _norm(texto);
+  const t = _limparPrefixos(tOrig);
   const intencao = { tipo: 'total_periodo', metrica: null, congregacao: null, conselho: null, periodo: null, confianca: 0, pergunta: texto };
   if (!t) { intencao.tipo = 'vazio'; return intencao; }
 
   /* comandos de fluxo: repetir / cancelar */
   if (/^(repete|repetir|repete ai|repete isso|de novo|fala de novo|manda de novo|denovo|diz de novo|fala isso de novo|mais uma vez|como assim|como e|o que|o que voce disse|nao entendi|han|hein|como)\s*[!.?]*$/.test(t)) { intencao.tipo = 'repete'; intencao.confianca = 0.95; return intencao; }
+  /* 'volta' / 'a pergunta anterior' → navega o histórico (antes do cancelar — lá 'volta' era sinônimo de desistir) */
+  if (/^(volta|voltar|volta ai|a pergunta anterior|pergunta anterior|a anterior|antes disso|a de antes|a pergunta de antes|voltar pra anterior|voltar a anterior|o que eu perguntei antes)\s*[!.?]*$/.test(t)) {
+    intencao.tipo = 'volta'; intencao.confianca = 0.95; return intencao;
+  }
   if (t.split(' ').length <= 4 && /^(para|parar|pode parar|para ai|para por ai|cancela|cancelar|deixa|deixa quieto|deixa pra la|deixa isso|esquece|esquece tudo|esquece isso|para de falar|quieto|chega|chega disso|anula|volta|desfaz|apaga|limpa|zera|recomeca|reinicia|novo assunto|muda de assunto|outra coisa|mudando de assunto|trocando de assunto)\b/.test(t)) {
     intencao.tipo = 'cancelar'; intencao.confianca = 0.95; return intencao;
   }
@@ -863,7 +868,35 @@ async function interpretar(texto) {
   if (/^(?:copia\w*|me\s+copia|anota\w*|pode\s+copiar|manda\s+copiar|passa\s+pra\s+area\s+de\s+transferencia)\b/.test(t) && t.split(' ').length <= 6) {
     intencao.tipo = 'copiar'; intencao.confianca = 0.95; return intencao;
   }
+  /* modo resumo liga/desliga — respostas só com o essencial */
+  if (/^(modo resumo|sempre resumido|respostas curtas|resposta curta|ativa (o )?resumido|fala curta|fala pouco|seja breve)\s*[!.?]*$/.test(t)) {
+    intencao.tipo = 'modo'; intencao.modo_resumo = true; intencao.confianca = 0.95; return intencao;
+  }
+  if (/^(modo completo|respostas completas|resposta completa|para de resumir|desativa (o )?resumido|fala completa|fala tudo|detalha tudo|volta ao normal)\s*[!.?]*$/.test(t)) {
+    intencao.tipo = 'modo'; intencao.modo_resumo = false; intencao.confianca = 0.95; return intencao;
+  }
+  /* 'o que você sabe fazer' / 'me ajuda' → menu de capacidades */
+  if (t.split(' ').length <= 8 && /\b(o que voce (sabe|faz|consegue|entende)|o que tu sabe|me ajuda|me ajude|ajuda|suas funcoes|capacidades|o que da pra fazer|o que da pra perguntar|o que (eu )?posso perguntar|o que posso pedir|como voce funciona|quais as opcoes)\b/.test(t)) {
+    intencao.tipo = 'capacidades'; intencao.confianca = 0.95; return intencao;
+  }
+  /* 'me dá um exemplo' → tutorial com perguntas reais */
+  if (t.split(' ').length <= 8 && /\b(exemplo|exemplos|me da\w* um exemplo|me mostra um exemplo|como (eu )?pergunto|como eu falo|ensina|me ensina|dicas|como usar voce|tutorial)\b/.test(t)) {
+    intencao.tipo = 'exemplo'; intencao.confianca = 0.95; return intencao;
+  }
+  /* 'recapitula o que perguntei' → resumo da conversa */
+  if (/\b(recapitul\w*|resume a conversa|o que eu perguntei|que (eu )?perguntei|o que ja perguntei|o que eu ja te perguntei|resumo da conversa|meu historico|lembra o que perguntei)\b/.test(t)) {
+    intencao.tipo = 'recap'; intencao.confianca = 0.95; return intencao;
+  }
+  /* glossário SGE — 'o que é saldo do campo', 'explica repasse', 'significado de prebenda' */
+  /* roda no texto original — 'explica' é prefixo de conversa e some do `t` */
+  const mGlos = tOrig.match(/^(?:o que (?:e|eh|significa|quer dizer|seria|sao|e mesmo)|explica\w*|me explica|me diz o que (?:e|eh)|significado d[aeo]s?|pra que serve(?:m)?|o que seria)\s+(.+?)\s*[?.!]*$/);
+  if (mGlos) {
+    const def = _glossario(mGlos[1]);
+    if (def) { intencao.tipo = 'glossario'; intencao.glossario = def; intencao.confianca = 0.9; return intencao; }
+    /* termo sem definição → segue o fluxo normal (pode ser pergunta de dados) */
+  }
   intencao.media = /\bmedia\b|\bpor mes\b|\bem media\b/.test(t);
+  intencao.resumido = /\b(so o valor|so o numero|apenas o valor|so o resultado|bem direto|direto ao ponto|so isso mesmo)\b/.test(t);
 
   const palavras = t.match(/[a-z]+/g) || [];
   if (palavras.length && palavras.every(w => PALAVRAS_CONVERSA.has(w))) {
@@ -2272,6 +2305,120 @@ async function _execCopiar() {
   }
 }
 
+/* ---------- bloco 7: conversa e memória ---------- */
+const LS_CTX = 'sia_ctx_v1';
+/* 61. lembra o contexto entre sessões (24h) — fecha o app e a conversa continua */
+function _ctxSalvar() {
+  try {
+    localStorage.setItem(LS_CTX, JSON.stringify({
+      em: Date.now(), ultimo: SIA_CTX.ultimo, historico: SIA_CTX.historico,
+      ultima_resp: SIA_CTX.ultima_resp, resumido: !!SIA_CTX.resumido }));
+  } catch (e) {}
+}
+function _ctxRestaurar() {
+  try {
+    const d = JSON.parse(localStorage.getItem(LS_CTX) || 'null');
+    if (d && Date.now() - d.em < 24 * 3600 * 1000) {
+      SIA_CTX.ultimo = d.ultimo || null;
+      SIA_CTX.historico = d.historico || [];
+      SIA_CTX.ultima_resp = d.ultima_resp || null;
+      SIA_CTX.resumido = !!d.resumido;
+    }
+  } catch (e) {}
+}
+
+/* 66. glossário SGE — 'o que é saldo do campo', 'explica repasse' */
+const GLOSSARIO = [
+  ['saldo do campo', 'o dinheiro que resta com cada congregação depois das despesas locais — entradas menos saídas, acumuladas no fechamento mensal.'],
+  ['saldo', 'o que sobrou: total de entradas menos total de saídas da congregação, conselho ou campo no período.'],
+  ['repasse', 'a parte da arrecadação que sai pra fora do campo — convenção nacional, fundo, missões, auxílio presidencial etc. Fica no detalhe de saídas do fechamento.'],
+  ['despesa operacional', 'os gastos do dia a dia da igreja: água, energia, telefone, material, combustível, manutenção. Vai junto dos repasses nas saídas.'],
+  ['dizimo', 'a décima parte (10%) da renda que o membro devolve à obra — lançado por irmão e por semana na grade de Lançamentos Semanais.'],
+  ['oferta', 'contribuição voluntária além do dízimo — missionária, alabastro, campanhas, círculo de oração etc.'],
+  ['oferta missionaria', 'oferta destinada à obra missionária — evangelismo, missões, congresso.'],
+  ['alabastro', 'oferta com destino ao fundo Alabastro — construção e manutenção de templos.'],
+  ['prebenda', 'ajuda de custo mensal paga a obreiros e pastores do campo.'],
+  ['envio de caixa', 'fechamento semanal que cada congregação manda pra tesouraria central — o relatório de prestação de contas da semana.'],
+  ['conferencia de caixa', 'conferência dos relatórios semanais enviados pelas congregações — onde a central aprova ou devolve o envio.'],
+  ['movimento do campo', 'grade com todas as congregações semana a semana — PIX × espécie e totais.'],
+  ['livro de dizimistas', 'documento oficial (mensal/anual) com os dízimos de cada irmão — exportável em PDF.'],
+  ['conselho', 'agrupamento administrativo das congregações do campo — cada igreja pertence a um conselho.'],
+  ['despesas fixas', 'programação de contas do mês — o que o campo precisa pagar (água, energia, telefone, locação, cartão).'],
+  ['fidelidade', 'percentual de meses do período em que o dizimista contribuiu — 100% = não faltou nenhum mês.'],
+  ['extrato', 'visão consolidada do período: total de entradas, de saídas e saldo — por congregação, conselho ou campo todo.'],
+  ['arrecadacao', 'tudo que entrou no período: dízimos + ofertas + demais receitas.'],
+  ['campo', 'o conjunto das congregações administradas por esta sede regional — da Sede até a última congregação.'],
+  ['fechamento', 'consolidação mensal oficial do movimento financeiro de cada congregação — a linha "FECHAMENTO DO MÊS".'],
+  ['assembleia geral', 'o conselho da Sede — a igreja matriz do campo.'],
+  ['cartao do campo', 'despesas feitas no cartão de crédito da igreja — fatura rastreada nas contas do campo.'],
+  ['sia', 'sou eu — a assistente do SGE. Consulto números, comparo períodos, gero relatórios e navego pelo app.'],
+];
+function _glossario(termo) {
+  let q = _norm(termo || '').trim();
+  q = q.replace(/^(?:o|a|os|as|do|da|dos|das|de|um|uma|meu|minha|nosso|nossa|esse|essa|isso)\s+/, '').trim();
+  if (!q) return null;
+  for (const [k, v] of GLOSSARIO) {
+    const kk = _norm(k);
+    if (q === kk || (kk.length >= 5 && q.includes(kk)) || (q.length >= 5 && kk.includes(q))) return { termo: k, def: v };
+  }
+  return null;
+}
+
+/* 67. 'o que você sabe fazer' / 'me ajuda' → menu de capacidades */
+function _execCapacidades() {
+  return { sucesso: true, tipo: 'acao',
+    texto: `**O que eu sei fazer:**
+• **Totais e médias** — "total de ofertas da Sede em 2026", "média de dízimos por mês"
+• **Extratos e relatórios** — "extrato da Sede em outubro", "relatório do conselho 2"
+• **Contas específicas** — "conta de energia em novembro", "gasto com combustível"
+• **Pessoas** — "dízimos da Maria", "telefone do João", "quem mais dizimou"
+• **Rankings e análises** — "maiores congregações", "maior despesa", "conta que mais cresceu", "dízimo vs oferta"
+• **Cultos e repasses** — "melhor culto de outubro", "repasses por congregação"
+• **Navegação** — "abre o envio de caixa", "onde eu lanço dízimo", "abre o cadastro do irmão João"
+• **Ações** — "em pdf", "compartilha", "exporta a tabela em csv", "copia esse valor", "manda por whatsapp"
+• **Conversa** — eu lembro do assunto: "e em novembro?", "e na Filadélfia?", "volta", "recapitula"
+E explico termos do SGE: "o que é saldo do campo", "explica repasse".`,
+    fala: 'Consulto totais, extratos, contas, pessoas e rankings; navego pelo app e gero relatórios.',
+    sugestoes: ['extrato da Sede este ano', 'relatório do campo', 'o que é saldo do campo', 'me dá um exemplo'],
+    tabela: null, grafico: null };
+}
+
+/* 68. 'me dá um exemplo' → tutorial com perguntas reais */
+const EXEMPLOS_PERGUNTA = [
+  'Total de entradas da Sede em 2026', 'Conta de energia em novembro', 'Dízimos da Maria este ano',
+  'Quem mais dizimou em 2026', 'Relatório do conselho 2 em pdf', 'Extrato da Sede em outubro',
+  'Ranking de ofertas por congregação', 'Maior despesa do campo em 2026', 'Abre o envio de caixa',
+  'O que é saldo do campo', 'Oferta média por semana', 'Repasse vs despesa operacional'];
+function _execExemplo() {
+  const pool = [...EXEMPLOS_PERGUNTA], pega = [];
+  while (pega.length < 4 && pool.length) pega.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return { sucesso: true, tipo: 'acao',
+    texto: `Pode perguntar assim, por exemplo:\n` + pega.map(p => `• **"${p}"**`).join('\n') +
+      `\n\nFala natural que eu entendo — giria, abreviações e datas faladas ("semana passada", "últimos 3 meses").`,
+    fala: 'Exemplos de perguntas na tela.', sugestoes: pega, tabela: null, grafico: null };
+}
+
+/* 69. 'recapitula o que perguntei' → resumo da conversa */
+function _execRecap() {
+  const h = SIA_CTX.historico || [];
+  if (!h.length) return { sucesso: true, tipo: 'acao',
+    texto: 'Ainda não temos histórico nessa conversa — faça uma pergunta de dados primeiro.',
+    fala: 'Sem histórico ainda.', tabela: null, grafico: null };
+  return { sucesso: true, tipo: 'acao',
+    texto: `Você perguntou até agora:\n` + h.slice(-8).map((e, i) => `${i + 1}. ${e.pergunta}`).join('\n') +
+      `\n\nPode continuar de qualquer uma — "volta" retorna pra anterior.`,
+    fala: `Você fez ${h.length} perguntas.`, sugestoes: ['volta', 'repete'], tabela: null, grafico: null };
+}
+
+/* 70. modo resumo — resposta fica só com a frase principal (o valor) */
+function _resumirResp(resp) {
+  if (!resp?.texto || resp.texto.length <= 200) return resp;
+  const linha = resp.texto.split('\n')[0];
+  const frase = linha.split(/\.\s+/)[0];
+  resp.texto = frase.length >= 20 ? frase : linha.slice(0, 177) + '…';
+  return resp;
+}
+
 /* 60. relatório do conselho/campo — documento multi-congregação (entradas × saídas × saldo) */
 async function _execRelatorioConselho(intencao) {
   const per = intencao.periodo;
@@ -2529,6 +2676,8 @@ function _mesclarContexto(intencao, ctx) {
 
 /* ---------- orquestrador ---------- */
 async function perguntar(texto) {
+  /* 61. restaura o contexto persistido na primeira pergunta da sessão */
+  if (!SIA_CTX._restaurado) { SIA_CTX._restaurado = true; _ctxRestaurar(); }
   /* escolha numerada: 'o 2', 'o primeiro' → pega da lista de desambiguação anterior */
   const mOrd = _norm(texto).match(/^(?:o|a)?\s*(primeir[oa]|segund[oa]|terceir[oa]|quart[oa]|quint[oa]|\d+)\s*(?:º|ª|°)?\s*[!.?]*$/);
   if (mOrd && SIA_CTX.pendentes?.length) {
@@ -2566,10 +2715,37 @@ async function perguntar(texto) {
         ? { ...SIA_CTX.ultima_resp }
         : { sucesso: true, tipo: 'sem_dados', texto: 'Ainda não respondi nada nessa conversa pra repetir.', fala: 'Nada pra repetir ainda.', tabela: null, grafico: null };
     } else if (intencao.tipo === 'cancelar') {
+      /* 62. 'esquece tudo' → reset total, inclusive o contexto persistido */
       SIA_CTX.ultimo = null; SIA_CTX.pendentes = null; SIA_CTX.falhas = 0; SIA_CTX.historico = [];
+      SIA_CTX.ultima_resp = null; try { localStorage.removeItem(LS_CTX); } catch (e) {}
       try { speechSynthesis.cancel(); } catch (e) {}
       resposta = { sucesso: true, tipo: 'saudacao', texto: 'Feito — parei e limpei o contexto. Pode perguntar outra coisa.', fala: 'Pronto.', tabela: null, grafico: null };
-    } else if (intencao.acao === 'log') resposta = _execExportLog();
+    } else if (intencao.tipo === 'volta') {
+      /* 63. 'volta' / 'a pergunta anterior' → reexecuta a pergunta anterior */
+      const h = SIA_CTX.historico || [];
+      if (h.length < 2) {
+        resposta = { sucesso: true, tipo: 'saudacao', texto: 'Não tem pergunta anterior pra voltar.', fala: 'Sem pergunta anterior.', tabela: null, grafico: null };
+      } else {
+        h.pop();                    /* tira a atual */
+        const anterior = h.pop();   /* a anterior roda de novo */
+        SIA_CTX.ultimo = h.length ? h[h.length - 1] : null;
+        return perguntar(anterior.pergunta);
+      }
+    }
+    else if (intencao.tipo === 'capacidades') resposta = _execCapacidades();
+    else if (intencao.tipo === 'exemplo') resposta = _execExemplo();
+    else if (intencao.tipo === 'recap') resposta = _execRecap();
+    else if (intencao.tipo === 'glossario') resposta = { sucesso: true, tipo: 'glossario',
+      texto: `**${intencao.glossario.termo}** — ${intencao.glossario.def}`,
+      fala: intencao.glossario.def,
+      sugestoes: ['o que você sabe fazer', 'me dá um exemplo'], tabela: null, grafico: null };
+    else if (intencao.tipo === 'modo') {
+      SIA_CTX.resumido = intencao.modo_resumo;
+      resposta = { sucesso: true, tipo: 'acao',
+        texto: SIA_CTX.resumido ? 'Feito — respostas curtas a partir de agora. "Modo completo" volta ao normal.' : 'Pronto — voltei pras respostas completas.',
+        fala: 'Pronto.', tabela: null, grafico: null };
+    }
+    else if (intencao.acao === 'log') resposta = _execExportLog();
     else if (intencao.tipo === 'copiar') resposta = await _execCopiar();
     else if (intencao.tipo === 'acao') resposta = _execAbrir(intencao);
     else if (intencao.tipo === 'vazio') resposta = _execIndefinido(intencao, SIA_CTX.falhas);
@@ -2619,7 +2795,8 @@ async function perguntar(texto) {
   if (resposta.tipo === 'desambiguacao' && resposta.sugestoes?.length) SIA_CTX.pendentes = resposta.sugestoes;
   else if (resposta.tipo !== 'desambiguacao') SIA_CTX.pendentes = null;
 
-  if (['indefinido', 'saudacao', 'desambiguacao', 'repete', 'cancelar', 'acao', 'copiar', 'localizar_ui'].includes(intencao.tipo) || !resposta.sucesso) {
+  if (['indefinido', 'saudacao', 'desambiguacao', 'repete', 'cancelar', 'acao', 'copiar', 'localizar_ui',
+       'volta', 'capacidades', 'exemplo', 'recap', 'glossario', 'modo'].includes(intencao.tipo) || !resposta.sucesso) {
     /* não guarda contexto de falhas */
   } else {
     SIA_CTX.falhas = 0;
@@ -2656,6 +2833,9 @@ async function perguntar(texto) {
   }
   resposta.intencao = intencao;
   resposta.herdado = !!intencao.herdado;
+  /* 70. modo resumo: 'só o valor' nessa pergunta ou modo ligado */
+  if ((SIA_CTX.resumido || intencao.resumido) && resposta.sucesso) _resumirResp(resposta);
+  _ctxSalvar();
   return resposta;
 }
 
