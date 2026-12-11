@@ -50,8 +50,17 @@
       .rd-on ::-webkit-scrollbar{width:8px;height:8px}
       .rd-on ::-webkit-scrollbar-thumb{background:var(--border-color);border-radius:8px}
       .rd-on ::-webkit-scrollbar-track{background:transparent}
-      /* menu de abas interno (cards de entrada dos módulos) */
-      .rd-on [onclick*="finAba("],.rd-on [onclick*="mudarSubAba"]{border-radius:14px !important}
+      /* marca no topo de cada tela do conteúdo */
+      .rd-on #dash-conteudo::before{content:'';display:block;height:3px;border-radius:99px;
+        background:linear-gradient(90deg,var(--color-primary),transparent 70%);
+        margin-bottom:12px;opacity:.8}
+      /* itens de menu/aba viram cards de launcher — visível na 1ª tela de cada módulo */
+      .rd-on [onclick*="finAba("],.rd-on [onclick*="mudarSubAba"]{
+        background:var(--bg-card) !important;border:1px solid var(--border-color) !important;
+        border-radius:16px !important;margin-bottom:6px;
+        box-shadow:0 1px 2px rgba(15,23,42,.05),0 8px 20px -14px var(--card-glow,rgba(0,0,0,.15));
+        transition:transform .14s ease,box-shadow .14s ease}
+      .rd-on [onclick*="finAba("]:hover,.rd-on [onclick*="mudarSubAba"]:hover{transform:translateY(-2px)}
       /* header: subtítulo institucional só no novo visual */
       .rd-on .rd-sub{display:block !important}
       .rd-on #header-login{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
@@ -148,40 +157,25 @@
 
       ${D('financeiro') ? `
       <div class="rd-card rd-entra p-4 mb-3" style="animation-delay:.1s">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-[9.5px] font-extrabold uppercase tracking-widest" style="color:var(--text-subtle)" id="rd-hero-per">Situação do mês</p>
-          <span class="rd-chip" id="rd-hero-chip" style="background:var(--bg-input);color:var(--text-muted)">…</span>
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <p class="text-[9.5px] font-extrabold uppercase tracking-widest" style="color:var(--text-subtle)"><i class="fa-solid fa-vault mr-1" style="color:var(--color-success)"></i>Financeiro</p>
+          <p class="text-[11px]" style="color:var(--text-muted)" id="fin-periodo">—</p>
         </div>
-        <p class="mt-1.5 text-[26px] font-extrabold tabular-nums leading-none" id="rd-hero-val"><span class="sk inline-block" style="width:160px;height:26px"></span></p>
-        <p class="text-[10.5px] font-semibold mt-1" style="color:var(--text-muted)" id="rd-hero-sub">Carregando…</p>
-        <div class="mt-2" id="rd-hero-spark"></div>
-        <div class="flex gap-5 mt-2 pt-2.5" style="border-top:1px dashed var(--border-color)">
-          <div><p class="text-[9px] font-bold uppercase tracking-wider" style="color:var(--text-subtle)">Acumulado</p><p class="text-[13px] font-extrabold" id="rd-hero-acum">—</p></div>
-          <div><p class="text-[9px] font-bold uppercase tracking-wider" style="color:var(--text-subtle)">P/ missões</p><p class="text-[13px] font-extrabold" id="rd-hero-mis">—</p></div>
+        <div id="fin-corpo"><div class="flex items-center gap-2.5 text-xs py-2" style="color:var(--text-muted)"><div class="spin"></div>Carregando…</div></div>
+      </div>` : ''}
+
+      ${admin ? `<div class="rd-card rd-entra p-4 mb-3" style="animation-delay:.16s">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <p class="text-[9.5px] font-extrabold uppercase tracking-widest" style="color:var(--text-subtle)"><i class="fa-solid fa-dove mr-1" style="color:#a78bfa"></i>Espiritual</p>
+          <p class="text-[11px]" style="color:var(--text-muted)" id="esp-periodo">—</p>
         </div>
+        <div id="esp-corpo"><div class="flex items-center gap-2.5 text-xs py-2" style="color:var(--text-muted)"><div class="spin"></div>Carregando…</div></div>
       </div>` : ''}
 
       <div class="rd-entra space-y-2 mb-3" id="rd-alertas" style="animation-delay:.18s"></div>
 
       <p class="rd-entra text-[9.5px] font-extrabold uppercase tracking-widest mb-2" style="color:var(--text-subtle);animation-delay:.24s">Ações rápidas</p>
-      <div class="rd-entra grid grid-cols-4 gap-2.5 mb-3" style="animation-delay:.28s">
-        <div class="rd-card rd-atalho p-3 text-center" onclick="rdIr('financeiro','relatorio')">
-          <div class="w-10 h-10 mx-auto rounded-xl flex items-center justify-center" style="background:rgba(167,139,250,.14);color:#a78bfa"><i class="fa-solid fa-file-invoice-dollar"></i></div>
-          <p class="text-[9.5px] font-bold mt-1.5">Envio de caixa</p>
-        </div>
-        <div class="rd-card rd-atalho p-3 text-center" onclick="rdIr('financeiro','prestacao')">
-          <div class="w-10 h-10 mx-auto rounded-xl flex items-center justify-center" style="background:rgba(244,114,182,.14);color:#f472b6"><i class="fa-solid fa-clipboard-check"></i></div>
-          <p class="text-[9.5px] font-bold mt-1.5">Conferência</p>
-        </div>
-        <div class="rd-card rd-atalho p-3 text-center" onclick="rdIr('dizimistas','semanal')">
-          <div class="w-10 h-10 mx-auto rounded-xl flex items-center justify-center" style="background:rgba(5,150,105,.13);color:#059669"><i class="fa-solid fa-receipt"></i></div>
-          <p class="text-[9.5px] font-bold mt-1.5">Lançamentos</p>
-        </div>
-        <div class="rd-card rd-atalho p-3 text-center" onclick="rdIr('financeiro','despesas')">
-          <div class="w-10 h-10 mx-auto rounded-xl flex items-center justify-center" style="background:rgba(20,184,166,.13);color:#14b8a6"><i class="fa-solid fa-coins"></i></div>
-          <p class="text-[9.5px] font-bold mt-1.5">Contas</p>
-        </div>
-      </div>
+      <div class="rd-entra grid grid-cols-4 gap-2.5 mb-3" id="rd-atalhos" style="animation-delay:.28s"></div>
 
       <div class="rd-entra grid grid-cols-2 gap-2.5 mb-3" style="animation-delay:.34s">
         ${D('congregacoes') ? `<div class="rd-card rd-atalho p-3.5" onclick="rdIr('gestao')">
@@ -196,15 +190,6 @@
         </div>` : ''}
       </div>
 
-      ${admin ? `<div class="rd-card rd-entra p-4 mb-3" style="animation-delay:.4s">
-        <div class="flex items-center justify-between gap-2 mb-1">
-          <p class="text-[9.5px] font-extrabold uppercase tracking-widest" style="color:var(--text-subtle)"><i class="fa-solid fa-dove mr-1" style="color:#a78bfa"></i>Espiritual</p>
-          <span class="rd-chip" style="background:rgba(167,139,250,.12);color:#a78bfa">Admin</span>
-        </div>
-        <p class="text-[11px] mb-1" style="color:var(--text-muted)" id="esp-periodo">—</p>
-        <div id="esp-corpo"><div class="flex items-center gap-2.5 text-xs py-2" style="color:var(--text-muted)"><div class="spin"></div>Carregando…</div></div>
-      </div>` : ''}
-
       ${D('versiculo') ? `<div class="rd-card rd-entra p-3.5 flex items-start gap-2.5" style="animation-delay:.46s">
         <i class="fa-solid fa-book-open text-[12px] mt-0.5" style="color:var(--color-primary)"></i>
         <div><p class="text-[11px] italic leading-relaxed">“${vTexto}”</p>
@@ -212,79 +197,45 @@
       </div>` : ''}`;
 
     rdAplicar();
-    if (typeof carregarDashboard === 'function') carregarDashboard(s.token); // n-congs, n-membros, esp-corpo
-    rdCarregarHero(s.token);
+    rdRenderAtalhos();
+    if (typeof carregarDashboard === 'function') carregarDashboard(s.token); // n-congs, n-membros, fin-corpo, esp-corpo
     rdCarregarAlertas(s.token);
   };
 
-  /* ---------- atalhos ---------- */
-  window.rdIr = function (mod, aba) {
+  /* ---------- atalhos rápidos por costume de uso ---------- */
+  const LS_ATA = 'sge_atalhos_uso';
+  const RD_CANDIDATOS = [
+    { k: 'fin.relatorio',  rot: 'Envio de caixa', icone: 'fa-file-invoice-dollar', cor: '#a78bfa', mod: 'financeiro', aba: 'relatorio' },
+    { k: 'fin.prestacao',  rot: 'Conferência',    icone: 'fa-clipboard-check',     cor: '#f472b6', mod: 'financeiro', aba: 'prestacao' },
+    { k: 'diz.semanal',    rot: 'Lançamentos',    icone: 'fa-receipt',             cor: '#059669', mod: 'dizimistas', aba: 'semanal' },
+    { k: 'fin.despesas',   rot: 'Contas',         icone: 'fa-coins',               cor: '#14b8a6', mod: 'financeiro', aba: 'despesas' },
+    { k: 'diz.livro',      rot: 'Livro',          icone: 'fa-book-open',           cor: '#d4af37', mod: 'dizimistas', aba: 'livro' },
+    { k: 'diz.mapa',       rot: 'Mapa',           icone: 'fa-map',                 cor: '#22d3ee', mod: 'dizimistas', aba: 'mapa' },
+    { k: 'fin.orcamentos', rot: 'Eventos',        icone: 'fa-note-sticky',         cor: '#22d3ee', mod: 'financeiro', aba: 'orcamentos' },
+    { k: 'fin.prestconv',  rot: 'Prestação',      icone: 'fa-file-invoice-dollar', cor: '#f59e0b', mod: 'financeiro', aba: 'prestconv' },
+  ];
+  function _usoAtalhos() { try { return JSON.parse(localStorage.getItem(LS_ATA) || '{}'); } catch (e) { return {}; } }
+  function rdRenderAtalhos() {
+    const box = document.getElementById('rd-atalhos');
+    if (!box) return;
+    const uso = _usoAtalhos();
+    const ord = RD_CANDIDATOS.slice().sort((a, b) => (uso[b.k] || 0) - (uso[a.k] || 0)).slice(0, 4);
+    box.innerHTML = ord.map(a => `
+      <div class="rd-card rd-atalho p-3 text-center" onclick="rdIr('${a.mod}','${a.aba}','${a.k}')">
+        <div class="w-10 h-10 mx-auto rounded-xl flex items-center justify-center" style="background:${a.cor}22;color:${a.cor}"><i class="fa-solid ${a.icone}"></i></div>
+        <p class="text-[9.5px] font-bold mt-1.5">${a.rot}</p>
+      </div>`).join('');
+  }
+  window.rdIr = function (mod, aba, chave) {
+    if (chave) {
+      const uso = _usoAtalhos();
+      uso[chave] = (uso[chave] || 0) + 1;
+      try { localStorage.setItem(LS_ATA, JSON.stringify(uso)); } catch (e) {}
+    }
     try { mudarVisao(mod); } catch (e) {}
     if (aba) setTimeout(() => { try { finAba(aba); } catch (e) {} }, 280);
   };
 
-  /* ---------- herói: dados reais do movimento financeiro ---------- */
-  async function rdCarregarHero(token) {
-    const $id = x => document.getElementById(x);
-    if (!$id('rd-hero-val')) return;
-    try {
-      const per = await api('listar_periodos_financeiros', null, token);
-      const lista = per.periodos || per.dados || [];
-      if (!lista.length) { $id('rd-hero-sub').textContent = 'Nenhum período importado ainda.'; return; }
-      const mesIdx = p => (+p.ano) * 100 + MESES.findIndex(m => m.toLowerCase() === String(p.mes).toLowerCase());
-      const ord = lista.slice().sort((a, b) => mesIdx(b) - mesIdx(a));
-      let ultimo = null, mov = null, t = null;
-      for (const p of ord.slice(0, 4)) {
-        const tent = await api('carregar_movimento_financeiro', { ano: p.ano, mes: p.mes }, token).catch(() => null);
-        const tot = _cfTotais(tent);
-        if (tot) { ultimo = p; mov = tent; t = tot; break; }
-      }
-      if (!t) { $id('rd-hero-sub').textContent = 'Sem totais nos períodos recentes.'; return; }
-      const anteriores = lista.filter(p => p.ano === ultimo.ano && mesIdx(p) < mesIdx(ultimo));
-      const movsAnt = await Promise.all(anteriores.map(p => api('carregar_movimento_financeiro', { ano: p.ano, mes: p.mes }, token).catch(() => null)));
-      const doAno = [t, ...movsAnt.map(_cfTotais).filter(Boolean)];
-
-      $id('rd-hero-per').textContent = `${ultimo.mes} / ${ultimo.ano}` + (mov.escopo_resumo ? ' · ' + mov.escopo_resumo : '');
-      $id('rd-hero-val').textContent = _brl(+t.total_entradas || 0);
-      $id('rd-hero-sub').textContent = 'arrecadados no mês em todo o campo';
-      $id('rd-hero-acum').textContent = _brl(doAno.reduce((a, x) => a + (+x.total_entradas || 0), 0));
-      $id('rd-hero-mis').textContent = _brl(_cfMis(t, mov));
-
-      // variação vs mês anterior
-      const ant = movsAnt.map(_cfTotais).filter(Boolean)[0];
-      const chip = $id('rd-hero-chip');
-      if (chip) {
-        if (ant && +ant.total_entradas) {
-          const pct = ((+t.total_entradas - +ant.total_entradas) / Math.abs(+ant.total_entradas)) * 100;
-          const up = pct >= 0;
-          chip.innerHTML = `<i class="fa-solid fa-arrow-trend-${up ? 'up' : 'down'}"></i>${up ? '+' : ''}${pct.toFixed(1)}% vs mês passado`;
-          chip.style.background = up ? 'rgba(5,150,105,.1)' : 'rgba(220,38,38,.1)';
-          chip.style.color = up ? 'var(--color-success)' : 'var(--color-danger)';
-        } else { chip.style.display = 'none'; }
-      }
-
-      // sparkline da arrecadação do ano (mais antigo → mais novo)
-      const serie = movsAnt.map(_cfTotais).filter(Boolean).map(x => +x.total_entradas || 0).reverse();
-      serie.push(+t.total_entradas || 0);
-      const spark = $id('rd-hero-spark');
-      if (spark && serie.length > 1) {
-        const max = Math.max(...serie), min = Math.min(...serie), amp = (max - min) || 1;
-        const W = 320, H = 54, n = serie.length;
-        const px = i => (i / (n - 1)) * W;
-        const py = v => H - 8 - ((v - min) / amp) * (H - 16);
-        const pts = serie.map((v, i) => `${px(i).toFixed(1)},${py(v).toFixed(1)}`).join(' ');
-        spark.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full" style="height:46px">
-          <polygon points="0,${H} ${pts} ${W},${H}" fill="var(--color-primary)" opacity=".12"/>
-          <polyline points="${pts}" fill="none" stroke="var(--color-primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="${W}" cy="${py(serie[n - 1]).toFixed(1)}" r="3.5" fill="var(--color-primary)"/>
-        </svg>`;
-      } else if (spark) spark.innerHTML = '';
-    } catch (e) {
-      const s = $id('rd-hero-sub'); if (s) s.textContent = 'Financeiro indisponível no momento.';
-    }
-  }
-
-  /* ---------- alertas vivos: congregações sem envio no mês ---------- */
   async function rdCarregarAlertas(token) {
     const box = document.getElementById('rd-alertas');
     if (!box) return;
