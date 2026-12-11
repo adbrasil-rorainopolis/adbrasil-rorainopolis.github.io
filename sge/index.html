@@ -152,6 +152,19 @@
     --card-glow: rgba(13,148,136,0.16); --menu-bg: rgba(255,255,255,0.97);
     --logo-simbolo: #0D9488; --logo-letra: #115E59; --linhas-rgb: 13,148,136;
   }
+  /* Capela — azul profundo sacro com dourado */
+  [data-theme="capela"] {
+    --bg-main: #060d1f; --bg-surface: #0c1830; --bg-card: rgba(13,26,56,0.9); --bg-input: #081226;
+    --border-color: rgba(212,175,55,0.22); --border-focus: #d4af37;
+    --color-primary: #d4af37; --color-primary-hover: #b8942e; --color-primary-light: rgba(212,175,55,0.14);
+    --color-success: #10b981; --color-danger: #ef4444; --color-info: #38bdf8;
+    --text-main: #f1f5f9; --text-muted: #a8b4c9; --text-subtle: #6b7a94; --text-accent: #e5c76a; --text-inverse: #060d1f;
+    --shadow-card: 0 20px 40px -10px rgba(0,3,15,0.8), 0 0 1px 1px rgba(212,175,55,0.12);
+    --glow-primary: 0 0 25px rgba(212,175,55,0.3);
+    --card-g1: rgba(13,26,56,0.72); --card-g2: rgba(13,26,56,0.55); --card-g3: rgba(6,13,31,0.42);
+    --card-glow: rgba(212,175,55,0.14); --menu-bg: rgba(13,26,56,0.97);
+    --logo-simbolo: #E9CE8C; --logo-letra: #D9B45C; --linhas-rgb: 212,175,55;
+  }
 
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html { min-height: 100%; }
@@ -279,7 +292,7 @@
 <!-- ============ HEADER — igual desktop (logo + título + badge + engrenagem) ============ -->
 <header id="header-login" class="w-full backdrop-blur-md border-b px-4 py-3 flex items-center justify-between z-40 shadow-sm theme-transition" style="background: var(--bg-surface); border-color: var(--border-color);">
   <div class="flex items-center gap-3">
-    <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-600">
+    <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-600 rd-logo-box">
       <img src="icons/logo_ad_brasil.png" alt="AD Brasil" class="w-5 h-5 object-contain">
     </div>
     <div class="leading-none">
@@ -1190,13 +1203,9 @@ function fixarTema(tema){ aplicarTema(tema); fecharMenuEngrenagem(); }
 /* ---------- modal de aparência: paleta + fundo ---------- */
 const TEMAS_UI = [
   { id:'sacro-claro',      nome:'Dourado',   bg:'#fafaf9', pr:'#d97706' },
-  { id:'solar-dourado',    nome:'Solar',     bg:'#1c1608', pr:'#facc15' },
-  { id:'dark-operacional', nome:'Noturno',   bg:'#020617', pr:'#f59e0b' },
-  { id:'verde-oliva',      nome:'Oliva',     bg:'#11130a', pr:'#a3a832' },
-  { id:'ametista',         nome:'Ametista',  bg:'#120820', pr:'#a78bfa' },
-  { id:'vinho-rosa',       nome:'Vinho',     bg:'#1c0610', pr:'#fb7185' },
-  { id:'terracota',        nome:'Terracota', bg:'#faf5f0', pr:'#c2410c' },
   { id:'oceano-claro',     nome:'Oceano',    bg:'#f0f9ff', pr:'#0d9488' },
+  { id:'dark-operacional', nome:'Noturno',   bg:'#020617', pr:'#f59e0b' },
+  { id:'capela',           nome:'Capela',    bg:'#060d1f', pr:'#d4af37' },
 ];
 function renderTemaGrid(){
   const g = $('tema-grid'); if (!g) return;

@@ -48,9 +48,16 @@
       .rd-on ::-webkit-scrollbar{width:8px;height:8px}
       .rd-on ::-webkit-scrollbar-thumb{background:var(--border-color);border-radius:8px}
       .rd-on ::-webkit-scrollbar-track{background:transparent}
-      /* header: subtítulo institucional só no novo visual */
+      /* header: subtítulo institucional + logo em degradê da marca */
       .rd-on .rd-sub{display:block !important}
       .rd-on #header-login{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+      .rd-on .rd-logo-box{background:linear-gradient(135deg,var(--color-primary-light),rgba(0,0,0,.04)) !important;
+        border-color:var(--color-primary) !important;box-shadow:0 4px 14px -6px var(--card-glow,rgba(0,0,0,.2))}
+      /* skeleton shimmer nos placeholders de carregamento */
+      .rd-on .sk{display:inline-block;border-radius:8px;
+        background:linear-gradient(90deg,var(--bg-input) 25%,var(--bg-surface) 50%,var(--bg-input) 75%);
+        background-size:200% 100%;animation:rdSk 1.3s ease-in-out infinite}
+      @keyframes rdSk{from{background-position:200% 0}to{background-position:-200% 0}}
       /* carrossel stories: palco mais alto pros slides ricos */
       .rd-on .sgc-palco{height:104px}
       /* cartões do redesign */
@@ -150,7 +157,7 @@
           <p class="text-[9.5px] font-extrabold uppercase tracking-widest" style="color:var(--text-subtle)"><i class="fa-solid fa-vault mr-1" style="color:var(--color-success)"></i>Financeiro</p>
           <p class="text-[11px]" style="color:var(--text-muted)" id="rd-fin-periodo">—</p>
         </div>
-        <div id="rd-fin-corpo"><div class="flex items-center gap-2.5 text-xs py-2" style="color:var(--text-muted)"><div class="spin"></div>Carregando…</div></div>
+        <div id="rd-fin-corpo"><div class="space-y-2 py-1"><div class="sk" style="width:60%;height:11px"></div><div class="sk" style="width:85%;height:24px"></div><div class="sk" style="width:45%;height:10px"></div></div></div>
       </div>` : ''}
 
       ${admin ? `<div class="rd-card rd-entra p-4 mb-3" style="animation-delay:.16s">
@@ -158,7 +165,7 @@
           <p class="text-[9.5px] font-extrabold uppercase tracking-widest" style="color:var(--text-subtle)"><i class="fa-solid fa-dove mr-1" style="color:#a78bfa"></i>Espiritual</p>
           <p class="text-[11px]" style="color:var(--text-muted)" id="rd-esp-periodo">—</p>
         </div>
-        <div id="rd-esp-corpo"><div class="flex items-center gap-2.5 text-xs py-2" style="color:var(--text-muted)"><div class="spin"></div>Carregando…</div></div>
+        <div id="rd-esp-corpo"><div class="space-y-2 py-1"><div class="sk" style="width:60%;height:11px"></div><div class="sk" style="width:85%;height:24px"></div><div class="sk" style="width:45%;height:10px"></div></div></div>
       </div>` : ''}
 
       <div class="rd-entra space-y-2 mb-3" id="rd-alertas" style="animation-delay:.18s"></div>
@@ -290,8 +297,7 @@
         { html: _rdSlide({ rot: 'Decisões do mês', i: 'fa-heart', cor: '#f472b6', val: dec(m), sub: `${mesNome} / ${m.ano}`, pct: ant ? _pct(dec(m), dec(ant)) : null, serie: serieDec }) },
         { html: _rdSlide({ rot: 'Batismos do mês', i: 'fa-water', cor: '#818cf8', val: bag(m) + bes(m), sub: `Águas ${bag(m)} · Espírito Santo ${bes(m)}` }) },
         { html: _rdSlide({ rot: 'Cultos realizados', i: 'fa-church', cor: '#38bdf8', val: cul(m), sub: `${mesNome} / ${m.ano}` }) },
-        { html: _rdSlide({ rot: 'Decisões no ano', i: 'fa-chart-line', cor: '#34d399', val: acum(dec), sub: lbl, serie: serieDec }) },
-        { html: _rdSlide({ rot: 'Batismos no ano', i: 'fa-dove', cor: 'var(--color-primary)', val: acum(x => bag(x) + bes(x)), sub: lbl }) },
+        { html: _rdSlide({ rot: 'No ano', i: 'fa-chart-line', cor: '#34d399', val: acum(dec) + acum(x => bag(x) + bes(x)), sub: `${lbl} · ${acum(dec)} decisões · ${acum(x => bag(x) + bes(x))} batismos`, serie: serieDec }) },
       ], 6000);
     } catch (e) {
       corpo.innerHTML = `<div class="text-xs py-2" style="color:var(--text-muted)">${e?.message || 'Espiritual indisponível.'}</div>`;
@@ -338,9 +344,10 @@
     try {
       const hoje = new Date();
       const mesAtual = _mesNome(hoje.getMonth()), anoAtual = String(hoje.getFullYear());
-      const [rc, cg] = await Promise.all([
+      const [rc, cg, df] = await Promise.all([
         api('listar_relatorios_caixa', null, token).catch(() => null),
         api('listar_congregacoes', null, token).catch(() => null),
+        api('listar_despesas_fixas', { ano: anoAtual, mes: mesAtual }, token).catch(() => null),
       ]);
       const rels = rc?.relatorios || rc?.dados || [];
       const congs = (cg?.dados || []).filter(c => c.ativo !== 0 && c.ativo !== false);
@@ -353,6 +360,21 @@
         html.push(`<div class="rd-alerta" style="background:rgba(217,119,6,.08);border:1px solid rgba(217,119,6,.25)" onclick="rdIr('financeiro','prestacao')">
           <i class="fa-solid fa-file-import text-[11px]" style="color:var(--color-primary)"></i>
           <p class="text-[11px] font-semibold flex-1"><b>${faltam.length} congregação${faltam.length > 1 ? 'ões' : ''}</b> ainda não enviou relatório de ${_mesNome(hoje.getMonth()).toLowerCase()} — ${faltam.slice(0, 3).map(c => _esc(c.nome)).join(', ')}${faltam.length > 3 ? '…' : ''}</p>
+          <i class="fa-solid fa-chevron-right text-[9px]" style="color:var(--text-subtle)"></i>
+        </div>`);
+      }
+      /* contas a pagar vencendo nos próximos 7 dias (ou já vencidas) */
+      const contas = (df?.dados || df?.despesas || [])
+        .filter(d => String(d.forma || 'conta') === 'conta' && !d.pago_em && d.vencimento)
+        .map(d => ({ ...d, _v: new Date(String(d.vencimento).slice(0, 10) + 'T00:00:00') }))
+        .filter(d => !isNaN(d._v) && d._v <= new Date(hoje.getTime() + 7 * 864e5))
+        .sort((a, b) => a._v - b._v);
+      if (contas.length) {
+        const c = contas[0], venc = c._v < hoje;
+        const diaBr = String(c._v.getDate()).padStart(2, '0') + '/' + String(c._v.getMonth() + 1).padStart(2, '0');
+        html.push(`<div class="rd-alerta" style="background:${venc ? 'rgba(220,38,38,.08)' : 'rgba(20,184,166,.08)'};border:1px solid ${venc ? 'rgba(220,38,38,.28)' : 'rgba(20,184,166,.28)'}" onclick="rdIr('financeiro','despesas')">
+          <i class="fa-solid fa-file-invoice text-[11px]" style="color:${venc ? 'var(--color-danger)' : '#14b8a6'}"></i>
+          <p class="text-[11px] font-semibold flex-1"><b>${_esc(c.descricao || 'Conta')}</b> ${venc ? 'venceu dia' : 'vence dia'} ${diaBr}${contas.length > 1 ? ` · +${contas.length - 1} conta${contas.length > 2 ? 's' : ''} próxima${contas.length > 2 ? 's' : ''}` : ''}</p>
           <i class="fa-solid fa-chevron-right text-[9px]" style="color:var(--text-subtle)"></i>
         </div>`);
       }
