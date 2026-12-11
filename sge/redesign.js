@@ -51,6 +51,8 @@
       /* header: subtítulo institucional só no novo visual */
       .rd-on .rd-sub{display:block !important}
       .rd-on #header-login{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+      /* carrossel stories: palco mais alto pros slides ricos */
+      .rd-on .sgc-palco{height:104px}
       /* cartões do redesign */
       .rd-card{background:var(--bg-card);border:1px solid var(--border-color);border-radius:18px;
         box-shadow:0 1px 2px rgba(15,23,42,.05),0 8px 24px -14px var(--card-glow,rgba(0,0,0,.18))}
@@ -146,17 +148,17 @@
       <div class="rd-card rd-entra p-4 mb-3" style="animation-delay:.1s">
         <div class="flex items-center justify-between gap-2 mb-1">
           <p class="text-[9.5px] font-extrabold uppercase tracking-widest" style="color:var(--text-subtle)"><i class="fa-solid fa-vault mr-1" style="color:var(--color-success)"></i>Financeiro</p>
-          <p class="text-[11px]" style="color:var(--text-muted)" id="fin-periodo">—</p>
+          <p class="text-[11px]" style="color:var(--text-muted)" id="rd-fin-periodo">—</p>
         </div>
-        <div id="fin-corpo"><div class="flex items-center gap-2.5 text-xs py-2" style="color:var(--text-muted)"><div class="spin"></div>Carregando…</div></div>
+        <div id="rd-fin-corpo"><div class="flex items-center gap-2.5 text-xs py-2" style="color:var(--text-muted)"><div class="spin"></div>Carregando…</div></div>
       </div>` : ''}
 
       ${admin ? `<div class="rd-card rd-entra p-4 mb-3" style="animation-delay:.16s">
         <div class="flex items-center justify-between gap-2 mb-1">
           <p class="text-[9.5px] font-extrabold uppercase tracking-widest" style="color:var(--text-subtle)"><i class="fa-solid fa-dove mr-1" style="color:#a78bfa"></i>Espiritual</p>
-          <p class="text-[11px]" style="color:var(--text-muted)" id="esp-periodo">—</p>
+          <p class="text-[11px]" style="color:var(--text-muted)" id="rd-esp-periodo">—</p>
         </div>
-        <div id="esp-corpo"><div class="flex items-center gap-2.5 text-xs py-2" style="color:var(--text-muted)"><div class="spin"></div>Carregando…</div></div>
+        <div id="rd-esp-corpo"><div class="flex items-center gap-2.5 text-xs py-2" style="color:var(--text-muted)"><div class="spin"></div>Carregando…</div></div>
       </div>` : ''}
 
       <div class="rd-entra space-y-2 mb-3" id="rd-alertas" style="animation-delay:.18s"></div>
@@ -185,9 +187,116 @@
 
     rdAplicar();
     rdRenderAtalhos();
-    if (typeof carregarDashboard === 'function') carregarDashboard(s.token); // n-congs, n-membros, fin-corpo, esp-corpo
+    if (typeof carregarDashboard === 'function') carregarDashboard(s.token); // n-congs, n-membros (fin/esp usam ids rd-*)
+    rdCarregarFin(s.token);
+    if (admin) rdCarregarEsp(s.token);
     rdCarregarAlertas(s.token);
   };
+
+  /* ---------- slides ricos pro carrossel stories ---------- */
+  function _rdSlide(o) {
+    const chip = o.pct != null
+      ? `<span class="rd-chip" style="background:${o.pct >= 0 ? 'rgba(5,150,105,.1)' : 'rgba(220,38,38,.1)'};color:${o.pct >= 0 ? 'var(--color-success)' : 'var(--color-danger)'}"><i class="fa-solid fa-arrow-trend-${o.pct >= 0 ? 'up' : 'down'}"></i>${o.pct >= 0 ? '+' : ''}${o.pct.toFixed(1)}%</span>`
+      : '';
+    const spark = o.serie && o.serie.length > 1 ? _rdSpark(o.serie, o.cor) : '';
+    return `
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[11px] font-bold" style="color:var(--text-muted)"><i class="fa-solid ${o.i || 'fa-chart-simple'} mr-1.5" style="color:${o.cor}"></i>${o.rot}</span>
+        ${chip}
+      </div>
+      <span class="text-[24px] font-extrabold leading-none" style="color:${o.cor};font-variant-numeric:tabular-nums">${o.val}</span>
+      <div class="flex items-end justify-between gap-2">
+        <span class="text-[10.5px]" style="color:var(--text-muted)">${o.sub || ''}</span>
+        ${spark}
+      </div>`;
+  }
+  function _rdSpark(serie, cor) {
+    const max = Math.max(...serie), min = Math.min(...serie), amp = (max - min) || 1;
+    const W = 120, H = 26, n = serie.length;
+    const px = i => (i / (n - 1)) * W;
+    const py = v => H - 3 - ((v - min) / amp) * (H - 6);
+    const pts = serie.map((v, i) => `${px(i).toFixed(1)},${py(v).toFixed(1)}`).join(' ');
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:96px;height:26px;flex:none">
+      <polyline points="${pts}" fill="none" stroke="${cor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>
+      <circle cx="${W}" cy="${py(serie[n - 1]).toFixed(1)}" r="2.5" fill="${cor}"/>
+    </svg>`;
+  }
+  const _pct = (atual, ant) => (ant && +ant) ? ((atual - ant) / Math.abs(ant)) * 100 : null;
+
+  /* ---------- financeiro: mesmo motor do dash, slides com cara nova ---------- */
+  async function rdCarregarFin(token) {
+    const corpo = document.getElementById('rd-fin-corpo');
+    if (!corpo) return;
+    try {
+      const per = await api('listar_periodos_financeiros', null, token);
+      const lista = per.periodos || per.dados || [];
+      if (!lista.length) { corpo.innerHTML = '<div class="text-xs py-2" style="color:var(--text-muted)">Nenhum período importado ainda.</div>'; return; }
+      const mesIdx = p => (+p.ano) * 100 + MESES.findIndex(m => m.toLowerCase() === String(p.mes).toLowerCase());
+      const ord = lista.slice().sort((a, b) => mesIdx(b) - mesIdx(a));
+      let ultimo = null, mov = null, t = null;
+      for (const p of ord.slice(0, 4)) {
+        const tent = await api('carregar_movimento_financeiro', { ano: p.ano, mes: p.mes }, token).catch(() => null);
+        const tot = _cfTotais(tent);
+        if (tot) { ultimo = p; mov = tent; t = tot; break; }
+      }
+      if (!t) { corpo.innerHTML = '<div class="text-xs py-2" style="color:var(--text-muted)">Sem totais nos períodos recentes.</div>'; return; }
+      const perEl = document.getElementById('rd-fin-periodo');
+      if (perEl) perEl.textContent = `${ultimo.mes} / ${ultimo.ano}` + (mov.escopo_resumo ? ' · ' + mov.escopo_resumo : '');
+      const anteriores = lista.filter(p => p.ano === ultimo.ano && mesIdx(p) < mesIdx(ultimo));
+      const movsAnt = await Promise.all(anteriores.map(p => api('carregar_movimento_financeiro', { ano: p.ano, mes: p.mes }, token).catch(() => null)));
+      const totsAnt = movsAnt.map(_cfTotais).filter(Boolean);
+      const doAno = [t, ...totsAnt];
+      const serie = totsAnt.map(x => +x.total_entradas || 0).reverse();
+      serie.push(+t.total_entradas || 0);
+      const acum = doAno.reduce((a, x) => a + (+x.total_entradas || 0), 0);
+      const misMes = _cfMis(t, mov);
+      const misAcum = misMes + movsAnt.reduce((a, mv) => a + (mv ? _cfMis(_cfTotais(mv), mv) : 0), 0);
+      const lbl = doAno.length > 1 ? `Jan – ${ultimo.mes} de ${ultimo.ano}` : `${ultimo.mes} / ${ultimo.ano}`;
+      sgeCarrosselPalco('rd-fin-corpo', [
+        { html: _rdSlide({ rot: 'Arrecadação do mês', i: 'fa-sack-dollar', cor: 'var(--color-success)', val: _brl(+t.total_entradas || 0), sub: `${ultimo.mes} / ${ultimo.ano} · em todo o campo`, pct: _pct(+t.total_entradas || 0, +(totsAnt[0] && totsAnt[0].total_entradas) || 0), serie }) },
+        { html: _rdSlide({ rot: 'Acumulado do ano', i: 'fa-chart-line', cor: '#0ea5e9', val: _brl(acum), sub: `${lbl} · ${doAno.length} ${doAno.length > 1 ? 'meses fechados' : 'mês fechado'}`, serie }) },
+        { html: _rdSlide({ rot: 'Missões do mês', i: 'fa-globe', cor: '#8b5cf6', val: _brl(misMes), sub: `${ultimo.mes} / ${ultimo.ano}` }) },
+        { html: _rdSlide({ rot: 'Missões acumuladas', i: 'fa-hand-holding-heart', cor: 'var(--color-primary)', val: _brl(misAcum), sub: lbl }) },
+      ], 5000);
+    } catch (e) {
+      corpo.innerHTML = '<div class="text-xs py-2" style="color:var(--text-muted)">Financeiro indisponível.</div>';
+    }
+  }
+
+  /* ---------- espiritual: carrossel com cara nova ---------- */
+  async function rdCarregarEsp(token) {
+    const corpo = document.getElementById('rd-esp-corpo');
+    if (!corpo) return;
+    try {
+      const r = await api('listar_relatorio_espiritual', {}, token);
+      if (!r?.ok) { corpo.innerHTML = `<div class="text-xs py-2" style="color:var(--text-muted)">${r?.erro || 'Espiritual indisponível.'}</div>`; return; }
+      const meses = (r?.meses || []).slice().sort((a, b) => (a.ano + String(a.mes_num).padStart(2, '0')).localeCompare(b.ano + String(b.mes_num).padStart(2, '0')));
+      if (!meses.length) { corpo.innerHTML = '<div class="text-xs py-2" style="color:var(--text-muted)">Nenhum relatório espiritual ainda.</div>'; return; }
+      const m = meses[meses.length - 1];
+      const mesNome = MESES[(+m.mes_num) - 1] || m.mes_num;
+      const perEl = document.getElementById('rd-esp-periodo');
+      if (perEl) perEl.textContent = `${mesNome} / ${m.ano}`;
+      const som = (x, ks) => ks.reduce((t2, k) => t2 + (+x[k] || 0), 0);
+      const dec = x => som(x, ['dec_senhores', 'dec_senhoras', 'dec_adolescentes', 'dec_jovens', 'dec_criancas']);
+      const bes = x => som(x, ['bes_senhores', 'bes_senhoras', 'bes_adolescentes', 'bes_jovens', 'bes_criancas']);
+      const bag = x => som(x, ['bag_senhores', 'bag_senhoras', 'bag_adolescentes', 'bag_jovens']);
+      const cul = x => som(x, ['cultos_doutrina', 'cultos_publico', 'cultos_ar_livre', 'cultos_em_lares', 'cultos_ebd']);
+      const doAno = meses.filter(x => x.ano === m.ano);
+      const acum = fn => doAno.reduce((t2, x) => t2 + fn(x), 0);
+      const lbl = doAno.length > 1 ? `Jan – ${mesNome} de ${m.ano}` : `${mesNome} / ${m.ano}`;
+      const ant = doAno.length > 1 ? doAno[doAno.length - 2] : null;
+      const serieDec = doAno.slice(-6).map(dec);
+      sgeCarrosselPalco('rd-esp-corpo', [
+        { html: _rdSlide({ rot: 'Decisões do mês', i: 'fa-heart', cor: '#f472b6', val: dec(m), sub: `${mesNome} / ${m.ano}`, pct: ant ? _pct(dec(m), dec(ant)) : null, serie: serieDec }) },
+        { html: _rdSlide({ rot: 'Batismos do mês', i: 'fa-water', cor: '#818cf8', val: bag(m) + bes(m), sub: `Águas ${bag(m)} · Espírito Santo ${bes(m)}` }) },
+        { html: _rdSlide({ rot: 'Cultos realizados', i: 'fa-church', cor: '#38bdf8', val: cul(m), sub: `${mesNome} / ${m.ano}` }) },
+        { html: _rdSlide({ rot: 'Decisões no ano', i: 'fa-chart-line', cor: '#34d399', val: acum(dec), sub: lbl, serie: serieDec }) },
+        { html: _rdSlide({ rot: 'Batismos no ano', i: 'fa-dove', cor: 'var(--color-primary)', val: acum(x => bag(x) + bes(x)), sub: lbl }) },
+      ], 6000);
+    } catch (e) {
+      corpo.innerHTML = `<div class="text-xs py-2" style="color:var(--text-muted)">${e?.message || 'Espiritual indisponível.'}</div>`;
+    }
+  }
 
   /* ---------- atalhos rápidos por costume de uso ---------- */
   const LS_ATA = 'sge_atalhos_uso';

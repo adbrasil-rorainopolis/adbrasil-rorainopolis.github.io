@@ -2301,10 +2301,10 @@ function sgeCarrosselPalco(alvo, slides, cicloMs){
   const pid = 'sgc-' + alvo;
   $(alvo).innerHTML = `
     <div class="sgc-palco" id="${pid}-p">${slides.map((s, i) => `
-      <div class="sgc-sl ${i === 0 ? 'on' : 'off-r'}">
+      <div class="sgc-sl ${i === 0 ? 'on' : 'off-r'}">${s.html || `
         <span class="text-[12px] font-bold" style="color:var(--text-muted)"><i class="fa-solid ${s.i || 'fa-chart-simple'} mr-1.5" style="color:${s.cor}"></i>${s.rot}</span>
         <span class="text-[26px] font-extrabold" style="color:${s.cor};font-variant-numeric:tabular-nums">${s.val}</span>
-        <span class="text-[11px]" style="color:var(--text-muted)">${s.sub || ''}</span>
+        <span class="text-[11px]" style="color:var(--text-muted)">${s.sub || ''}</span>`}
       </div>`).join('')}</div>
     <div class="flex items-center gap-1 mt-3 pt-2.5" id="${pid}-d" style="border-top:1px dashed var(--border-color)">${slides.map((s, i) => `<span class="sgc-seg ${i === 0 ? 'atv' : ''}" data-i="${i}"><i></i></span>`).join('')}</div>`;
   const palco = $(pid + '-p'), dd = $(pid + '-d');
