@@ -21,6 +21,40 @@
       .rd-on .sidebar-nav-btn{position:relative;border-radius:14px;margin:4px 2px;transition:background .2s ease}
       .rd-on .sidebar-nav-btn .nav-ind{display:none}
       .rd-on .sidebar-nav-btn.ativa{background:var(--color-primary-light);transform:none}
+      /* ===== SKIN GLOBAL — componentes unificados (vale pra todo o app) ===== */
+      /* cartões e painéis: canto + sombra consistentes */
+      .rd-on [class*="rounded-2xl"][style*="var(--bg-card)"],
+      .rd-on [class*="rounded-3xl"][style*="var(--bg-card)"]{
+        border-radius:18px !important;
+        box-shadow:0 1px 2px rgba(15,23,42,.05),0 10px 28px -16px var(--card-glow,rgba(0,0,0,.18));
+      }
+      /* tabelas: números alinhados + cabeçalho de leitura fácil */
+      .rd-on thead th{text-transform:uppercase;letter-spacing:.05em;font-size:10px !important;opacity:.75}
+      .rd-on tbody td,.rd-on tbody th{font-variant-numeric:tabular-nums}
+      .rd-on tbody tr{transition:background .12s ease}
+      .rd-on tbody tr:hover{background:var(--color-primary-light)}
+      /* inputs e selects: canto + anel de foco na cor do tema */
+      .rd-on input:not([type=checkbox]):not([type=radio]):not([type=range]),
+      .rd-on select,.rd-on textarea{border-radius:12px !important}
+      .rd-on input:not([type=checkbox]):not([type=radio]):focus,
+      .rd-on select:focus,.rd-on textarea:focus{
+        outline:none;border-color:var(--border-focus,var(--color-primary)) !important;
+        box-shadow:0 0 0 3px var(--color-primary-light)}
+      /* botões: canto unificado + resposta ao toque */
+      .rd-on button{border-radius:12px;transition:transform .12s ease,opacity .15s ease,background .15s ease}
+      .rd-on button:active{transform:scale(.965)}
+      .rd-on .btn-entrar{border-radius:14px !important}
+      /* cabeçalhos mais refinados */
+      .rd-on h1,.rd-on h2,.rd-on h3{letter-spacing:-.01em}
+      /* scrollbar discreta */
+      .rd-on ::-webkit-scrollbar{width:8px;height:8px}
+      .rd-on ::-webkit-scrollbar-thumb{background:var(--border-color);border-radius:8px}
+      .rd-on ::-webkit-scrollbar-track{background:transparent}
+      /* menu de abas interno (cards de entrada dos módulos) */
+      .rd-on [onclick*="finAba("],.rd-on [onclick*="mudarSubAba"]{border-radius:14px !important}
+      /* header: subtítulo institucional só no novo visual */
+      .rd-on .rd-sub{display:block !important}
+      .rd-on #header-login{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
       /* cartões do redesign */
       .rd-card{background:var(--bg-card);border:1px solid var(--border-color);border-radius:18px;
         box-shadow:0 1px 2px rgba(15,23,42,.05),0 8px 24px -14px var(--card-glow,rgba(0,0,0,.18))}
