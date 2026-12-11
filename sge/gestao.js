@@ -294,8 +294,8 @@ window.gestaoEscopoCongregacao = (pfx, recarregar) => {
 };
 const _filtroEscopoUI = pfx => `
       <div class="flex flex-wrap items-center gap-1.5 min-w-0"><i class="fa-solid fa-layer-group text-[10px] opacity-50"></i>
-        ${selHtml(`${pfx}-conselho`, [['Todos', 'Todos os conselhos']], G.filtroMensal.conselho, `gestaoEscopoConselho('${pfx}', gestaoMensalCarregar)`, 'flex-1 min-w-28')}
-        ${selHtml(`${pfx}-congregacao`, [['Todas', 'Todas']], G.filtroMensal.congregacao, `gestaoEscopoCongregacao('${pfx}', gestaoMensalCarregar)`, 'flex-1 min-w-28')}</div>`;
+        ${selHtml(`${pfx}-conselho`, [['Todos', 'Todos os conselhos']], G.filtroMensal.conselho, `gestaoEscopoConselho('${pfx}', gestaoMensalCarregar)`, 'flex-1 min-w-36')}
+        ${selHtml(`${pfx}-congregacao`, [['Todas', 'Todas as congregações']], G.filtroMensal.congregacao, `gestaoEscopoCongregacao('${pfx}', gestaoMensalCarregar)`, 'flex-1 min-w-36')}</div>`;
 /* ---------- Ciclo financeiro (localStorage — paridade com JSON por estação) ---------- */
 const CHAVE_CICLO = 'sge_ciclo_config';
 function _cicloMapa(){ try { return JSON.parse(localStorage.getItem(CHAVE_CICLO) || '{}'); } catch { return {}; } }
@@ -1065,7 +1065,7 @@ const G = {
 };
 const ABAS = [
   ['mensal', 'Análise do Mês', 'fa-calendar-week', '#8b5cf6'],
-  ['cruzamento', 'Comparativos & Gráficos', 'fa-code-compare', '#f59e0b'],
+  ['cruzamento', 'Comparativos', 'fa-code-compare', '#f59e0b'],
   ['estudo', 'Estudo Anual', 'fa-chart-column', '#0ea5e9'],
   ['relatorios', 'Relatórios', 'fa-file-pdf', '#ef4444'],
 ];
@@ -1095,10 +1095,10 @@ window.renderGestao = function(){
         <div class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" style="background:rgba(245,158,11,.12)"><i class="fa-solid fa-chart-pie text-lg text-amber-500"></i></div>
         <div class="flex-1 min-w-0"><h2 class="font-bold text-sm">Gestão Unificada</h2><p class="text-[10px] opacity-60">BI financeiro, projeções e relatórios — mesmos cálculos do desktop</p></div>
       </div>
-      <div class="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1" style="scrollbar-width:none">
-        ${ABAS.filter(([id]) => sgeAbaPermitida('gestao', id)).map(([id, nome, ico, cor]) => `<button onclick="gestaoAba('${id}')" id="gnav-${id}" class="gestao-nav shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold border cursor-pointer whitespace-nowrap" style="border-color:var(--border-color)"><i class="fa-solid ${ico}" style="color:${cor}"></i>${nome}</button>`).join('')}
+      <div class="flex gap-1.5 overflow-x-auto pb-1" style="scrollbar-width:none">
+        ${ABAS.filter(([id]) => sgeAbaPermitida('gestao', id)).map(([id, nome, ico, cor]) => `<button onclick="gestaoAba('${id}')" id="gnav-${id}" class="gestao-nav flex-1 min-w-0 flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-[11px] font-bold border cursor-pointer" style="border-color:var(--border-color)"><i class="fa-solid ${ico} shrink-0" style="color:${cor}"></i><span class="truncate">${nome}</span></button>`).join('')}
       </div>
-      <div id="gestao-corpo"><div class="flex items-center justify-center gap-2.5 py-16 text-xs" style="color:var(--text-muted)"><div class="spin"></div>Carregando módulo…</div></div>
+      <div id="gestao-corpo" class="space-y-3 [&>*:empty]:mt-0"><div class="flex items-center justify-center gap-2.5 py-16 text-xs" style="color:var(--text-muted)"><div class="spin"></div>Carregando módulo…</div></div>
     </div>`;
   gestaoAba(G.aba);
 };
