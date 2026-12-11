@@ -31,8 +31,6 @@
       /* tabelas: números alinhados + cabeçalho de leitura fácil */
       .rd-on thead th{text-transform:uppercase;letter-spacing:.05em;font-size:10px !important;opacity:.75}
       .rd-on tbody td,.rd-on tbody th{font-variant-numeric:tabular-nums}
-      .rd-on tbody tr{transition:background .12s ease}
-      .rd-on tbody tr:hover{background:var(--color-primary-light)}
       /* inputs e selects: canto + anel de foco na cor do tema */
       .rd-on input:not([type=checkbox]):not([type=radio]):not([type=range]),
       .rd-on select,.rd-on textarea{border-radius:12px !important}
@@ -50,17 +48,6 @@
       .rd-on ::-webkit-scrollbar{width:8px;height:8px}
       .rd-on ::-webkit-scrollbar-thumb{background:var(--border-color);border-radius:8px}
       .rd-on ::-webkit-scrollbar-track{background:transparent}
-      /* marca no topo de cada tela do conteúdo */
-      .rd-on #dash-conteudo::before{content:'';display:block;height:3px;border-radius:99px;
-        background:linear-gradient(90deg,var(--color-primary),transparent 70%);
-        margin-bottom:12px;opacity:.8}
-      /* itens de menu/aba viram cards de launcher — visível na 1ª tela de cada módulo */
-      .rd-on [onclick*="finAba("],.rd-on [onclick*="mudarSubAba"]{
-        background:var(--bg-card) !important;border:1px solid var(--border-color) !important;
-        border-radius:16px !important;margin-bottom:6px;
-        box-shadow:0 1px 2px rgba(15,23,42,.05),0 8px 20px -14px var(--card-glow,rgba(0,0,0,.15));
-        transition:transform .14s ease,box-shadow .14s ease}
-      .rd-on [onclick*="finAba("]:hover,.rd-on [onclick*="mudarSubAba"]:hover{transform:translateY(-2px)}
       /* header: subtítulo institucional só no novo visual */
       .rd-on .rd-sub{display:block !important}
       .rd-on #header-login{backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
