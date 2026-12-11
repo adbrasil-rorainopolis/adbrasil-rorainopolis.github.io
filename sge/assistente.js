@@ -855,6 +855,36 @@ async function interpretar(texto) {
   const intencao = { tipo: 'total_periodo', metrica: null, congregacao: null, conselho: null, periodo: null, confianca: 0, pergunta: texto };
   if (!t) { intencao.tipo = 'vazio'; return intencao; }
 
+  /* bloco 9/10 — comandos de voz e resposta vêm ANTES de cancelar
+     ('desfaz', 'para de ler', 'pausa' seriam engolidos como cancelamento) */
+  if (/^(fala\w*\s+(mais\s+)?(devagar|rapido|normal)|mais\s+(devagar|rapido)|devagar|rapido demais|velocidade normal|ritmo normal|fala normal)\s*[!.?]*$/.test(t)) {
+    intencao.tipo = 'voz_ritmo';
+    intencao.ritmo = /demais/.test(t) || /devagar/.test(t) ? 'lento' : (/rapido/.test(t) ? 'rapido' : 'normal');
+    intencao.confianca = 0.9; return intencao;
+  }
+  if (t.split(' ').length <= 5 && /\b(pausa|pausa a leitura|pausa ai|para de ler|segura ai|congela|continua lendo|continua a leitura|pode continuar|retoma|volta a ler)\b/.test(t)) {
+    intencao.tipo = 'voz_pausa'; intencao.confianca = 0.88; return intencao;
+  }
+  if (t.split(' ').length <= 6 && /\b(repete (so )?o (numero|valor|resultado)|fala (so )?o (numero|valor)|so o numero|diz o valor|qual era o valor|qual o valor mesmo|quanto era)\b/.test(t)) {
+    intencao.tipo = 'repete_num'; intencao.confianca = 0.9; return intencao;
+  }
+  if (t.split(' ').length <= 5 && /\b(aumenta a letra|letra maior|fonte maior|aumenta a fonte|diminui a letra|letra menor|fonte menor|diminui a fonte|letra normal|fonte normal|tamanho normal da letra)\b/.test(t)) {
+    intencao.tipo = 'fonte';
+    intencao.fonte_dir = /menor/.test(t) ? -1 : (/normal/.test(t) ? 0 : 1);
+    intencao.confianca = 0.9; return intencao;
+  }
+  if (t.split(' ').length <= 6 && /\b(desfaz essa resposta|desfaz isso|marca como errada|ta errado|esta errado|isso ta errado|resposta errada|tava errado|ignora essa resposta)\b/.test(t)) {
+    intencao.tipo = 'desfaz'; intencao.confianca = 0.9; return intencao;
+  }
+  if (t.split(' ').length <= 6 && /\b(mostra a confianca|mostra confianca|esconde a confianca|esconde confianca|confianca visivel|nivel de confianca|ver a confianca)\b/.test(t)) {
+    intencao.tipo = 'conf_visivel';
+    intencao.conf_on = !/esconde/.test(t);
+    intencao.confianca = 0.9; return intencao;
+  }
+  if (t.split(' ').length <= 7 && /\b(o que eu mais pergunto|minhas estatisticas|estatisticas de uso|uso do assistente|metricas de uso|minhas metricas|o que eu pergunto mais|historico de uso)\b/.test(t)) {
+    intencao.tipo = 'stats_uso'; intencao.confianca = 0.9; return intencao;
+  }
+
   /* comandos de fluxo: repetir / cancelar */
   if (/^(repete|repetir|repete ai|repete isso|de novo|fala de novo|manda de novo|denovo|diz de novo|fala isso de novo|mais uma vez|como assim|como e|o que|o que voce disse|nao entendi|han|hein|como)\s*[!.?]*$/.test(t)) { intencao.tipo = 'repete'; intencao.confianca = 0.95; return intencao; }
   /* 'volta' / 'a pergunta anterior' → navega o histórico (antes do cancelar — lá 'volta' era sinônimo de desistir) */
@@ -894,6 +924,29 @@ async function interpretar(texto) {
     const def = _glossario(mGlos[1]);
     if (def) { intencao.tipo = 'glossario'; intencao.glossario = def; intencao.confianca = 0.9; return intencao; }
     /* termo sem definição → segue o fluxo normal (pode ser pergunta de dados) */
+  }
+  /* ---------- bloco 8 — inteligência analítica (tipo aqui; slots adiante) ---------- */
+  if (/\b(anomalia|anomalo|anomala|algo estranho|algo fora do normal|atipic[oa]s?|irregular|inconsistencia|algo errado|valor estranho|numero estranho|fora do padrao|tinha algo errado|tinha algo estranho)\b/.test(t)) {
+    intencao.tipo = 'anomalia'; intencao.confianca = 0.82;
+  } else if (/\b(foge da curva|fogem da curva|fora da curva|mes mais fora|mes atipico|desvio padrao|fora do padrao)\b/.test(t)) {
+    intencao.tipo = 'fora_curva'; intencao.confianca = 0.85;
+  } else if (/\b(em queda|decaindo|em declinio|declinio|piorando|vem caindo|em baixa|caindo)\b/.test(t) && /\b(congreg\w*|igreja|campo|qual|quais|quem)\b/.test(t)) {
+    intencao.tipo = 'queda'; intencao.confianca = 0.82;
+  } else if (/\b(aumentou (muito )?o dizimo|subiu (muito )?o dizimo|dizimo (aumentou|subiu|cresceu|mudou)|mudou (muito )?o dizimo|maior aumento de dizimo|quem aumentou (o )?dizimo|irmao que aumentou)\b/.test(t)) {
+    intencao.tipo = 'variacao_membro'; intencao.confianca = 0.82;
+  } else if (/\b(meses? (ainda )?nao fechados?|nao fecharam|faltam? fechar|fechamento pendente|pendentes? de fechamento|faltando fechamento|sem fechamento)\b/.test(t)) {
+    intencao.tipo = 'pendencias_fechamento'; intencao.confianca = 0.85;
+  } else if (/\bmes\b/.test(t) && !/\bano\b/.test(t) &&
+      /\b(previsao|projecao|como vai fechar|vai fechar|fechamento previsto|expectativa de fechamento|como (esta|ta) indo|como fecha)\b/.test(t)) {
+    intencao.tipo = 'projecao'; intencao.confianca = 0.82;
+  } else if (/\b(ano passado acumulado|acumulado.*ano (passado|anterior)|ano anterior|mesmo periodo.*ano|yoy|ano a ano|em relacao ao ano passado|versus ano passado|contra o ano passado|comparado ao ano passado|no ano passado)\b/.test(t)) {
+    intencao.tipo = 'yoy'; intencao.confianca = 0.82;
+  } else if (/\b(melhor mes do ano|melhores meses do ano|sazonalidade|mes mais forte|mes mais fraco|historicamente)\b/.test(t)) {
+    intencao.tipo = 'sazonalidade'; intencao.confianca = 0.82;
+  } else if (/\b(o que mudou (esse|neste|nesse|no) mes|diferenca (desse|deste|do) mes|mudou (esse|neste|nesse) mes|comparado ao mes (anterior|passado)|mes atual vs mes anterior|em relacao ao mes passado|mudanca do mes)\b/.test(t)) {
+    intencao.tipo = 'diff_mes'; intencao.confianca = 0.85;
+  } else if (/\b(conselho (que )?(mais )?cresce|cresce mais rapido|maior crescimento|taxa de crescimento|crescimento dos conselhos)\b/.test(t)) {
+    intencao.tipo = 'crescimento'; intencao.confianca = 0.85;
   }
   intencao.media = /\bmedia\b|\bpor mes\b|\bem media\b/.test(t);
   intencao.resumido = /\b(so o valor|so o numero|apenas o valor|so o resultado|bem direto|direto ao ponto|so isso mesmo)\b/.test(t);
@@ -993,7 +1046,9 @@ async function interpretar(texto) {
 
   /* tipos já resolvidos acima (compara_membros, cadastro, contato, ações…) não podem ser sobrescritos */
   const _tipoEspecial = ['acao', 'abrir_app', 'repete', 'cancelar', 'desambiguacao', 'localizar_ui',
-    'compara_membros', 'cadastro_membros', 'contato_membro', 'dizimos_membro'].includes(intencao.tipo);
+    'compara_membros', 'cadastro_membros', 'contato_membro', 'dizimos_membro',
+    'anomalia', 'fora_curva', 'queda', 'variacao_membro', 'pendencias_fechamento',
+    'projecao', 'yoy', 'sazonalidade', 'diff_mes', 'crescimento'].includes(intencao.tipo);
   if (!_tipoEspecial && (/\b(quantos|quantas|total de|numero de)\s+(membros|dizimistas|congregados)\b/.test(t) ||
       /\b(membros|dizimistas)\b.*\b(tem|existem|ha|cadastrados|ativos)\b/.test(t))) {
     intencao.tipo = 'membros'; intencao.metrica = 'membros';
@@ -1210,17 +1265,23 @@ const _parseJson = raw => {
   try { return JSON.parse(raw) || {}; } catch (e) { return {}; }
 };
 
+const _TTL = 10 * 60 * 1000; /* cache com validade de 10 min */
 async function _movMes(ano, mesIdx) {
   const chave = `${ano}-${mesIdx}`;
-  if (_cache.mov[chave]) return _cache.mov[chave];
-  let rows = [];
+  const hit = _cache.mov[chave];
+  if (hit && hit.dados && (Date.now() - hit.em) < _TTL) return hit.dados;
   try {
     const r = await api('carregar_movimento_financeiro', { ano: String(ano), mes: MESES[mesIdx - 1] }, _tk());
-    rows = r?.movimentos || [];
-  } catch (e) { rows = []; }
-  _absorverContas(rows);
-  _cache.mov[chave] = rows;
-  return rows;
+    const rows = r?.movimentos || [];
+    _absorverContas(rows);
+    _cache.mov[chave] = { em: Date.now(), dados: rows };
+    return rows;
+  } catch (e) {
+    _cache.offline = true;              /* marca p/ aviso "modo offline" na resposta */
+    if (hit) return hit.dados;          /* último cache, mesmo vencido */
+    _cache.mov[chave] = { em: Date.now(), dados: [] };
+    return [];
+  }
 }
 
 /* linhas de fechamento no período (o consolidado oficial — nunca soma semanas) */
@@ -1268,24 +1329,29 @@ const _valorConta = (l, chave) => {
 };
 
 async function _membrosAtivos() {
-  if (!_cache.membros) {
-    try {
-      const r = await api('listar_membros', null, _tk());
-      _cache.membros = r?.dados || [];
-    } catch (e) { _cache.membros = []; }
+  if (_cache.membros && (Date.now() - _cache.membros.em) < _TTL) return _cache.membros.dados;
+  try {
+    const r = await api('listar_membros', null, _tk());
+    _cache.membros = { em: Date.now(), dados: r?.dados || [] };
+  } catch (e) {
+    _cache.offline = true;
+    if (!_cache.membros) _cache.membros = { em: Date.now(), dados: [] };
   }
-  return _cache.membros;
+  return _cache.membros.dados;
 }
 const _membroAtivo = m => !String(m.excluido_em ?? '').trim() && !String(m.data_inativacao ?? '').trim();
 
 async function _lancamentosAno(ano) {
-  if (!_cache.lanc[ano]) {
-    try {
-      const r = await api('listar_lancamentos', { ano: String(ano) }, _tk());
-      _cache.lanc[ano] = r?.dados || [];
-    } catch (e) { _cache.lanc[ano] = []; }
+  const hit = _cache.lanc[ano];
+  if (hit && (Date.now() - hit.em) < _TTL) return hit.dados;
+  try {
+    const r = await api('listar_lancamentos', { ano: String(ano) }, _tk());
+    _cache.lanc[ano] = { em: Date.now(), dados: r?.dados || [] };
+  } catch (e) {
+    _cache.offline = true;
+    if (!hit) _cache.lanc[ano] = { em: Date.now(), dados: [] };
   }
-  return _cache.lanc[ano];
+  return _cache.lanc[ano].dados;
 }
 
 /* ---------- executores ---------- */
@@ -1732,10 +1798,13 @@ async function _execDizimistasAnalise(intencao) {
 
 /* ---------- ações (abrir tela / pdf / compartilhar / log) ---------- */
 const LS_LOG = 'sia_log';
+/* 91. log categorizado por tipo de falha */
+const _CAT_LOG = { nao_entendi: 'interpretacao', confianca_baixa: 'interpretacao',
+  sem_dados: 'dados', feedback_neg: 'feedback', feedback_pos: 'feedback', ok: 'uso' };
 function _siaLog(tipo, dados) {
   try {
     const arr = JSON.parse(localStorage.getItem(LS_LOG) || '[]');
-    arr.push({ em: new Date().toISOString(), tipo, ...dados });
+    arr.push({ em: new Date().toISOString(), tipo, cat: _CAT_LOG[tipo] || 'uso', ...dados });
     localStorage.setItem(LS_LOG, JSON.stringify(arr.slice(-400)));
   } catch (e) {}
 }
@@ -2419,6 +2488,510 @@ function _resumirResp(resp) {
   return resp;
 }
 
+/* ---------- bloco 8: inteligência analítica ---------- */
+const _hojeYM = () => { const h = new Date(); return { a: h.getFullYear(), m: h.getMonth() + 1 }; };
+const _zStat = vals => {
+  const m = vals.reduce((a, b) => a + b, 0) / (vals.length || 1);
+  return { media: m, sd: Math.sqrt(vals.reduce((a, b) => a + (b - m) ** 2, 0) / (vals.length || 1)) };
+};
+const _midAn = i => i.conta ? 'conta_livre' : (i.metrica || 'entradas');
+const _rotAn = i => i.conta ? i.conta.rotulo : (ROTULO_M[i.metrica] || METRICAS[i.metrica]?.rotulo || 'total de entradas');
+const _valAn = (l, mid, conta) => conta ? _valorConta(l, conta.chave) : _valorMetrica(mid, l);
+const _escopoAn = i => i.congregacao ? `da ${i.congregacao}` : (i.conselho ? `do ${i.conselho}` : 'do campo todo');
+const _miLanc = m => MESES.findIndex(x => _norm(x) === _norm(m)) + 1;
+
+/* congregação → {mês: valor} no ano — fechamento oficial, sempre campo todo
+   (o escopo filtra no fim, pra média comparativa ser justa) */
+async function _serieAnoCong(ano, intencao, mid, conta) {
+  const partes = await Promise.all([...Array(12)].map((_, i) =>
+    _linhasFiltradas({ ano_ini: ano, mes_ini: i + 1, ano_fim: ano, mes_fim: i + 1 },
+      { ...intencao, congregacao: null, conselho: intencao.conselho })));
+  const mapa = {};
+  partes.forEach((linhas, i) => {
+    for (const l of linhas) {
+      if (!_congBate(l.congregacao, intencao.congregacao)) continue;
+      const c = l.congregacao || '?';
+      (mapa[c] ||= {})[i + 1] = (mapa[c][i + 1] || 0) + _valAn(l, mid, conta);
+    }
+  });
+  return mapa;
+}
+/* meses com fechamento por congregação no ano */
+async function _mesesFechadosCong(ano, intencao) {
+  const partes = await Promise.all([...Array(12)].map((_, i) =>
+    _linhasFiltradas({ ano_ini: ano, mes_ini: i + 1, ano_fim: ano, mes_fim: i + 1 },
+      { ...intencao, congregacao: null, conselho: intencao.conselho })));
+  const mapa = {};
+  partes.forEach((linhas, i) => {
+    for (const l of linhas) {
+      if (!_congBate(l.congregacao, intencao.congregacao)) continue;
+      (mapa[l.congregacao || '?'] ||= new Set()).add(i + 1);
+    }
+  });
+  return mapa;
+}
+const _anoAlvo = intencao => {
+  const { a } = _hojeYM();
+  const p = intencao.periodo;
+  return (p && !p.implicito) ? p.ano_ini : a;
+};
+
+/* 71. 'teve algo estranho em outubro?' → anomalias vs média anual da congregação */
+async function _execAnomalia(intencao) {
+  const per = intencao.periodo, ano = _anoAlvo(intencao);
+  const mid = _midAn(intencao), rot = _rotAn(intencao), conta = intencao.conta;
+  const mesAlvo = per && !per.implicito && per.ano_ini === per.ano_fim && per.mes_ini === per.mes_fim ? per.mes_ini : null;
+  const mapa = await _serieAnoCong(ano, intencao, mid, conta);
+  const achados = [];
+  for (const [cong, mm] of Object.entries(mapa)) {
+    const vals = Object.values(mm);
+    if (vals.length < 3) continue;
+    const { media, sd } = _zStat(vals);
+    for (const mes of Object.keys(mm).map(Number)) {
+      if (mesAlvo && mes !== mesAlvo) continue;
+      const v = mm[mes], dz = sd ? (v - media) / sd : 0, pct = media ? (v - media) / media : 0;
+      if (Math.abs(dz) >= 1.5 && Math.abs(pct) >= 0.3 && Math.abs(v - media) >= 50)
+        achados.push({ cong, mes, v, media, dz, pct });
+    }
+  }
+  const onde = mesAlvo ? `em ${MESES[mesAlvo - 1]}/${ano}` : `em ${ano}`;
+  if (!achados.length) return { sucesso: true, tipo: 'anomalia',
+    texto: `Nada fora do padrão ${onde} ${_escopoAn(intencao)} — ${rot} oscilou dentro do normal.`,
+    fala: 'Nada fora do padrão.', tabela: null, grafico: null };
+  achados.sort((a, b) => Math.abs(b.dz) - Math.abs(a.dz));
+  return { sucesso: true, tipo: 'anomalia', titulo: `Anomalias — ${rot} — ${onde}`,
+    texto: `Achei **${achados.length}** ponto(s) fora da curva em ${rot} ${onde}: ` +
+      achados.slice(0, 4).map(x => `**${x.cong}** ${MESES[x.mes - 1].slice(0, 3)} ${_moeda(x.v)} (média ${_moeda(x.media)}, ${x.pct > 0 ? '+' : ''}${Math.round(x.pct * 100)}%)`).join(' · ') + '.',
+    fala: `${achados.length} pontos fora da curva.`,
+    tabela: { colunas: ['Congregação', 'Mês', rot, 'Média do ano', 'Desvio'],
+      linhas: achados.slice(0, 12).map(x => [x.cong, `${MESES[x.mes - 1]}/${ano}`, _moeda(x.v), _moeda(x.media), `${x.pct > 0 ? '+' : ''}${Math.round(x.pct * 100)}%`]) },
+    grafico: null };
+}
+
+/* 72. 'qual mês foge da curva?' → maior desvio padrão do ano no escopo */
+async function _execForaCurva(intencao) {
+  const ano = _anoAlvo(intencao), mid = _midAn(intencao), rot = _rotAn(intencao), conta = intencao.conta;
+  const partes = await Promise.all([...Array(12)].map((_, i) =>
+    _linhasFiltradas({ ano_ini: ano, mes_ini: i + 1, ano_fim: ano, mes_fim: i + 1 }, intencao)));
+  const serie = partes.map((l, i) => ({ mes: i + 1, v: l.reduce((s, x) => s + _valAn(x, mid, conta), 0), tem: l.length > 0 })).filter(x => x.tem);
+  if (serie.length < 3) return { sucesso: true, tipo: 'sem_dados', texto: `Poucos meses com dados em ${ano} ${_escopoAn(intencao)} pra medir o desvio.`, fala: 'Poucos dados.', tabela: null, grafico: null };
+  const { media, sd } = _zStat(serie.map(x => x.v));
+  const ranque = [...serie].sort((a, b) => Math.abs(b.v - media) / (sd || 1) - Math.abs(a.v - media) / (sd || 1));
+  const top = ranque[0], dz = sd ? (top.v - media) / sd : 0, pct = media ? (top.v - media) / media : 0;
+  return { sucesso: true, tipo: 'fora_curva', titulo: `Fora da curva — ${rot} — ${ano}`,
+    texto: `O mês que mais foge da curva ${_escopoAn(intencao)} em ${ano} é **${MESES[top.mes - 1]}**: ${rot} de **${_moeda(top.v)}** contra média de ${_moeda(media)} (${pct > 0 ? '+' : ''}${Math.round(pct * 100)}%, ${Math.abs(dz).toFixed(1)} desvios).`,
+    fala: `${MESES[top.mes - 1]} é o mês mais fora da curva.`,
+    tabela: { colunas: ['Mês', rot, 'Desvio da média'], linhas: ranque.slice(0, 6).map(x => [`${MESES[x.mes - 1]}/${ano}`, _moeda(x.v), `${(sd ? ((x.v - media) / sd) : 0).toFixed(1)}σ`]) },
+    grafico: { tipo: 'linha', titulo: `${rot} — ${ano}`, labels: serie.map(x => MESES[x.mes - 1].slice(0, 3)), datasets: [{ label: rot, dados: serie.map(x => x.v) }] } };
+}
+
+/* 73. 'congregação em queda' → 3+ meses seguidos decrescendo */
+async function _execQueda(intencao) {
+  const ano = _anoAlvo(intencao), mid = _midAn(intencao), rot = _rotAn(intencao), conta = intencao.conta;
+  const mapa = await _serieAnoCong(ano, intencao, mid, conta);
+  const achados = [];
+  for (const [cong, mm] of Object.entries(mapa)) {
+    const meses = Object.keys(mm).map(Number).sort((a, b) => a - b);
+    let seq = 1, melhor = 1;
+    for (let i = 1; i < meses.length; i++) {
+      const a = meses[i - 1], b = meses[i];
+      seq = (b === a + 1 && mm[b] < mm[a]) ? seq + 1 : 1;
+      melhor = Math.max(melhor, seq);
+    }
+    /* conta a sequência final: queda ATIVA chegando até o último mês */
+    let ativa = 1;
+    for (let i = meses.length - 1; i > 0; i--) {
+      if (meses[i] === meses[i - 1] + 1 && mm[meses[i]] < mm[meses[i - 1]]) ativa++;
+      else break;
+    }
+    if (ativa >= 3) achados.push({ cong, seq: ativa, ult: meses[meses.length - 1], v: mm[meses[meses.length - 1]] });
+    else if (melhor >= 3) achados.push({ cong, seq: melhor, ult: meses[meses.length - 1], v: mm[meses[meses.length - 1]], antiga: true });
+  }
+  if (!achados.length) return { sucesso: true, tipo: 'queda',
+    texto: `Nenhuma congregação em queda em ${ano} — ninguém tem 3+ meses seguidos decaindo em ${rot}.`,
+    fala: 'Nenhuma em queda.', tabela: null, grafico: null };
+  achados.sort((a, b) => b.seq - a.seq);
+  return { sucesso: true, tipo: 'queda', titulo: `Congregações em queda — ${rot} — ${ano}`,
+    texto: `**${achados.length}** congregação(ões) com sequência de queda em ${rot}: ` +
+      achados.slice(0, 5).map(x => `**${x.cong}** (${x.seq} meses${x.antiga ? ', sequência passada' : ' seguidos'})`).join(' · ') + '.',
+    fala: `${achados.length} em queda.`,
+    tabela: { colunas: ['Congregação', 'Meses em queda', 'Último mês', rot],
+      linhas: achados.map(x => [x.cong, `${x.seq}${x.antiga ? ' (encerrada)' : ''}`, `${MESES[x.ult - 1]}/${ano}`, _moeda(x.v)]) }, grafico: null };
+}
+
+/* 74. 'irmão que aumentou muito o dízimo' → últimos 3 meses vs 3 anteriores */
+async function _execVariacaoMembro(intencao) {
+  const { a: aHoje, m: mHoje } = _hojeYM();
+  const lancs = await _lancamentosAno(aHoje);
+  const ymHoje = aHoje * 12 + mHoje, iniRecente = ymHoje - 3, iniAntiga = ymHoje - 6;
+  const porP = {};
+  for (const r of lancs) {
+    const mi = _miLanc(r.mes); if (!mi) continue;
+    const ym = (+r.ano || aHoje) * 12 + mi;
+    const p = String(r.nome ?? r.id ?? '?');
+    if (!_congBate(r.congregacao, intencao.congregacao) || !_consBate(r.conselho, intencao.conselho)) continue;
+    if (ym > iniRecente && ym <= ymHoje) (porP[p] ||= [0, 0])[1] += _num(r.valor);
+    else if (ym > iniAntiga && ym <= iniRecente) (porP[p] ||= [0, 0])[0] += _num(r.valor);
+  }
+  const arr = Object.entries(porP).filter(([, [a, b]]) => a > 0 && b > 0)
+    .map(([p, [a, b]]) => ({ p, a, b, pct: (b - a) / a })).sort((x, y) => y.pct - x.pct);
+  if (!arr.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem histórico suficiente de dizimistas nos últimos 6 meses ${_escopoAn(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const top = arr.slice(0, 8);
+  return { sucesso: true, tipo: 'variacao_membro', titulo: 'Variação de dízimos — últimos 3 meses vs 3 anteriores',
+    texto: `Quem mais aumentou o dízimo (3 últimos meses vs 3 anteriores): ` +
+      top.slice(0, 4).map(x => `**${x.p}** ${_moeda(x.a)}→${_moeda(x.b)} (**+${Math.round(x.pct * 100)}%**)`).join(' · ') + '.',
+    fala: `${arr[0].p} foi quem mais aumentou.`,
+    tabela: { colunas: ['Irmão', '3 meses antes', '3 últimos meses', 'Variação'],
+      linhas: top.map(x => [x.p, _moeda(x.a), _moeda(x.b), `${x.pct > 0 ? '+' : ''}${Math.round(x.pct * 100)}%`]) }, grafico: null };
+}
+
+/* 75. 'meses ainda não fechados' → fechamento faltante por congregação */
+async function _execPendencias(intencao) {
+  const { a: aHoje, m: mHoje } = _hojeYM();
+  const ano = _anoAlvo(intencao);
+  const mapa = await _mesesFechadosCong(ano, intencao);
+  const lim = ano === aHoje ? mHoje - 1 : 12;
+  if (lim < 1) return { sucesso: true, tipo: 'pendencias_fechamento', texto: `Ainda é ${MESES[mHoje - 1]}/${ano} — nenhum fechamento devido até aqui.`, fala: 'Nada devido ainda.', tabela: null, grafico: null };
+  const falta = [], zeradas = [];
+  for (const [cong, fech] of Object.entries(mapa)) {
+    const faltam = [];
+    for (let m = 1; m <= lim; m++) if (!fech.has(m)) faltam.push(m);
+    if (!fech.size) zeradas.push(cong);
+    else if (faltam.length) falta.push({ cong, faltam });
+  }
+  if (!falta.length && !zeradas.length) return { sucesso: true, tipo: 'pendencias_fechamento',
+    texto: `Todos os fechamentos em dia até ${MESES[lim - 1]}/${ano} ${_escopoAn(intencao)} — nenhum mês pendente.`,
+    fala: 'Tudo em dia.', tabela: null, grafico: null };
+  falta.sort((a, b) => b.faltam.length - a.faltam.length);
+  return { sucesso: true, tipo: 'pendencias_fechamento', titulo: `Fechamentos pendentes — ${ano}`,
+    texto: (falta.length ? `**${falta.length}** congregação(ões) com meses sem fechamento até ${MESES[lim - 1]}: ` +
+        falta.slice(0, 5).map(x => `**${x.cong}** (${x.faltam.map(m => MESES[m - 1].slice(0, 3)).join(', ')})`).join(' · ') + '.' : 'Nenhuma pendência parcial.') +
+      (zeradas.length ? ` **${zeradas.length}** ainda não fecharam nenhum mês: ${zeradas.slice(0, 5).join(', ')}.` : ''),
+    fala: `${falta.length + zeradas.length} congregações com pendências.`,
+    tabela: { colunas: ['Congregação', 'Meses sem fechamento'],
+      linhas: [...falta.map(x => [x.cong, x.faltam.map(m => MESES[m - 1]).join(', ')]),
+               ...zeradas.map(c => [c, 'todos até ' + MESES[lim - 1]])] }, grafico: null };
+}
+
+/* 76. 'previsão de fechamento do mês atual' → parcial × ritmo dos meses fechados */
+async function _execProjecao(intencao) {
+  const { a: aHoje, m: mHoje } = _hojeYM();
+  const mid = intencao.metrica || 'entradas', rot = _rotAn(intencao);
+  const filtra = r => _congBate(r.congregacao, intencao.congregacao) && _consBate(r.conselho, intencao.conselho);
+  const valRow = r => _num(mid === 'dizimos' ? r.dizimos : mid === 'ofertas' ? r.ofertas : mid === 'despesas' ? r.total_despesas : r.total_entradas);
+  const semAtual = (await _movMes(aHoje, mHoje)).filter(r => !/FECHAMENTO/i.test(String(r.aba || '')) && filtra(r));
+  const nSem = new Set(semAtual.map(r => String(r.aba))).size;
+  const parcial = semAtual.reduce((s, r) => s + valRow(r), 0);
+  if (!nSem) return { sucesso: true, tipo: 'sem_dados', texto: `Nenhuma semana de ${MESES[mHoje - 1]}/${aHoje} lançada ainda ${_escopoAn(intencao)}.`, fala: 'Sem dados do mês.', tabela: null, grafico: null };
+  /* ritmo: média de semanas lançadas e valor médio por semana nos 3 meses fechados */
+  let semsMed = 0, nRef = 0, mediaMesFech = 0;
+  for (let i = 1; i <= 3 && mHoje - i >= 1; i++) {
+    const rs = await _movMes(aHoje, mHoje - i);
+    const ns = new Set(rs.filter(r => !/FECHAMENTO/i.test(String(r.aba || '')) && filtra(r)).map(r => String(r.aba))).size;
+    const fech = (await _linhasFiltradas({ ano_ini: aHoje, mes_ini: mHoje - i, ano_fim: aHoje, mes_fim: mHoje - i }, intencao));
+    const tot = fech.reduce((s, x) => s + _valorMetrica(mid === 'saldo' ? 'entradas' : mid, x), 0);
+    if (ns) { semsMed += ns; nRef++; mediaMesFech += tot; }
+  }
+  const semsTotal = nRef ? semsMed / nRef : 5;
+  mediaMesFech = nRef ? mediaMesFech / nRef : 0;
+  const proj = parcial * (semsTotal / nSem);
+  const pctMedia = mediaMesFech ? (proj - mediaMesFech) / mediaMesFech : 0;
+  return { sucesso: true, tipo: 'projecao', titulo: `Projeção — ${MESES[mHoje - 1]}/${aHoje}`,
+    texto: `Até agora ${MESES[mHoje - 1]} soma **${_moeda(parcial)}** em ${nSem} semana(s) ${_escopoAn(intencao)}. ` +
+      `No ritmo dos últimos meses (~${semsTotal.toFixed(1)} semanas/mês), a projeção de fechamento de ${rot} é **${_moeda(proj)}**` +
+      (mediaMesFech ? ` — ${pctMedia >= 0 ? '+' : ''}${Math.round(pctMedia * 100)}% vs média recente (${_moeda(mediaMesFech)}).` : '.'),
+    fala: `Projeção do mês: ${_moeda(proj)}.`,
+    tabela: { colunas: ['Parcial', 'Semanas', 'Projeção', 'Média recente'],
+      linhas: [[_moeda(parcial), `${nSem} de ~${semsTotal.toFixed(1)}`, _moeda(proj), mediaMesFech ? _moeda(mediaMesFech) : '—']] }, grafico: null };
+}
+
+/* 77. 'comparado ao ano passado acumulado' → YoY mesmo recorte de meses */
+async function _execYoY(intencao) {
+  const per = intencao.periodo, { a: aHoje, m: mHoje } = _hojeYM();
+  const ano = _anoAlvo(intencao);
+  const mid = _midAn(intencao), rot = _rotAn(intencao), conta = intencao.conta;
+  const meses = (per && !per.implicito)
+    ? _listaMeses(per).filter(([a]) => a === ano).map(([, m]) => m)
+    : [...Array(mHoje)].map((_, i) => i + 1);
+  if (!meses.length) return { sucesso: true, tipo: 'sem_dados', texto: 'Período fora do ano escolhido.', fala: 'Sem dados.', tabela: null, grafico: null };
+  const soma = async (a, ms) => {
+    let s = 0, n = 0;
+    for (const m of ms) {
+      const l = await _linhasFiltradas({ ano_ini: a, mes_ini: m, ano_fim: a, mes_fim: m }, intencao);
+      if (l.length) { s += l.reduce((t, x) => t + _valAn(x, mid, conta), 0); n++; }
+    }
+    return { s, n };
+  };
+  const A = await soma(ano, meses), B = await soma(ano - 1, meses);
+  if (!A.n) return { sucesso: true, tipo: 'sem_dados', texto: `Sem dados em ${ano} ${_escopoAn(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const pct = B.s ? (A.s - B.s) / B.s : null;
+  return { sucesso: true, tipo: 'yoy', titulo: `Ano a ano — ${rot} — ${ano} × ${ano - 1}`,
+    texto: `Acumulado de ${rot} ${_escopoAn(intencao)} (${meses.length} meses): **${ano} → ${_moeda(A.s)}** vs **${ano - 1} → ${_moeda(B.s)}**` +
+      (pct !== null ? ` — **${pct >= 0 ? '+' : ''}${Math.round(pct * 100)}%** ano a ano.` : ` — sem ${ano - 1} pra comparar.`),
+    fala: pct !== null ? `${pct >= 0 ? 'Cresceu' : 'Caiu'} ${Math.abs(Math.round(pct * 100))} por cento.` : 'Sem ano anterior.',
+    tabela: { colunas: ['Ano', rot, 'Variação'],
+      linhas: [[ano - 1, _moeda(B.s), '—'], [ano, _moeda(A.s), pct !== null ? `${pct >= 0 ? '+' : ''}${Math.round(pct * 100)}%` : '—']] },
+    grafico: { tipo: 'barra', titulo: `${ano - 1} × ${ano}`, labels: [String(ano - 1), String(ano)], datasets: [{ label: rot, dados: [B.s, A.s] }] } };
+}
+
+/* 78. 'melhor mês do ano historicamente' → média por nome de mês, todos os anos */
+async function _execSazonalidade(intencao) {
+  const anos = await _anosDisponiveis();
+  const mid = _midAn(intencao), rot = _rotAn(intencao), conta = intencao.conta;
+  const porMes = {};
+  for (let m = 1; m <= 12; m++) {
+    let s = 0, n = 0;
+    for (const a of anos) {
+      const l = await _linhasFiltradas({ ano_ini: a, mes_ini: m, ano_fim: a, mes_fim: m }, intencao);
+      if (l.length) { s += l.reduce((t, x) => t + _valAn(x, mid, conta), 0); n++; }
+    }
+    if (n) porMes[m] = { media: s / n, n };
+  }
+  const ord = Object.entries(porMes).sort((a, b) => b[1].media - a[1].media);
+  if (!ord.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem histórico pra medir sazonalidade ${_escopoAn(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  const [mTop] = ord[0], [mFundo] = ord[ord.length - 1];
+  return { sucesso: true, tipo: 'sazonalidade', titulo: `Sazonalidade — ${rot}`,
+    texto: `Historicamente ${_escopoAn(intencao)}, **${MESES[mTop - 1]}** é o melhor mês de ${rot} (média **${_moeda(ord[0][1].media)}** em ${ord[0][1].n} anos) e **${MESES[mFundo - 1]}** o mais fraco (${_moeda(ord[ord.length - 1][1].media)}).`,
+    fala: `${MESES[mTop - 1]} é o melhor mês historicamente.`,
+    tabela: { colunas: ['Mês', `Média de ${rot}`, 'Anos'],
+      linhas: ord.map(([m, x]) => [MESES[m - 1], _moeda(x.media), x.n]) },
+    grafico: { tipo: 'barra', titulo: `Média histórica por mês — ${rot}`, labels: ord.map(([m]) => MESES[m - 1].slice(0, 3)), datasets: [{ label: rot, dados: ord.map(([, x]) => x.media) }] } };
+}
+
+/* 79. 'o que mudou esse mês' → diff vs mês anterior por métrica e conta */
+async function _execDiffMes(intencao) {
+  const per = intencao.periodo, { a: aHoje, m: mHoje } = _hojeYM();
+  let a = aHoje, m = mHoje;
+  if (per && !per.implicito && per.mes_ini === per.mes_fim) { a = per.ano_ini; m = per.mes_ini; }
+  const prev = m > 1 ? { a, m: m - 1 } : { a: a - 1, m: 12 };
+  const [lA, lB] = await Promise.all([
+    _linhasFiltradas({ ano_ini: a, mes_ini: m, ano_fim: a, mes_fim: m }, intencao),
+    _linhasFiltradas({ ano_ini: prev.a, mes_ini: prev.m, ano_fim: prev.a, mes_fim: prev.m }, intencao)]);
+  if (!lA.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem dados de ${MESES[m - 1]}/${a} ${_escopoAn(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  if (!lB.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem dados de ${MESES[prev.m - 1]}/${prev.a} pra comparar.`, fala: 'Sem mês anterior.', tabela: null, grafico: null };
+  const soma = (l, k) => l.reduce((s, x) => s + _num(x[k]), 0);
+  const mids = [['entradas', 'total_entradas'], ['dízimos', 'dizimos'], ['ofertas', 'ofertas'], ['despesas', 'total_despesas']];
+  const deltas = mids.map(([rot, col]) => ({ rot, a: soma(lA, col), b: soma(lB, col) }))
+    .map(x => ({ ...x, d: x.a - x.b, pct: x.b ? (x.a - x.b) / x.b : null }));
+  const mudaram = deltas.filter(x => Math.abs(x.d) > 0.01);
+  const contaDelta = {};
+  const somaDet = l => { const o = {}; for (const x of l) for (const d of [x.det_e, x.det_s, x.det_d]) for (const [k, v] of Object.entries(d)) o[k] = (o[k] || 0) + _num(v); return o; };
+  const dA = somaDet(lA), dB = somaDet(lB);
+  for (const k of new Set([...Object.keys(dA), ...Object.keys(dB)])) {
+    const d = (dA[k] || 0) - (dB[k] || 0);
+    if (Math.abs(d) >= 1) contaDelta[k] = d;
+  }
+  const topC = Object.entries(contaDelta).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 5);
+  return { sucesso: true, tipo: 'diff_mes', titulo: `O que mudou — ${MESES[m - 1]} × ${MESES[prev.m - 1]}`,
+    texto: `**${MESES[m - 1]} × ${MESES[prev.m - 1]}** ${_escopoAn(intencao)}: ` +
+      (mudaram.length ? mudaram.map(x => `${x.rot} ${x.d >= 0 ? '↑' : '↓'} ${_moeda(Math.abs(x.d))}${x.pct !== null ? ` (${x.pct >= 0 ? '+' : ''}${Math.round(x.pct * 100)}%)` : ''}`).join(' · ') : 'nada relevante mudou.') +
+      (topC.length ? ` Maiores movimentos por conta: ${topC.map(([k, d]) => `**${k}** ${d >= 0 ? '+' : ''}${_moeda(d)}`).join(' · ')}.` : ''),
+    fala: `${mudaram.length} métricas mudaram.`,
+    tabela: { colunas: ['Métrica', MESES[prev.m - 1], MESES[m - 1], 'Variação'],
+      linhas: deltas.map(x => [x.rot, _moeda(x.b), _moeda(x.a), `${x.d >= 0 ? '+' : ''}${_moeda(x.d)}${x.pct !== null ? ` (${Math.round(x.pct * 100)}%)` : ''}`]) }, grafico: null };
+}
+
+/* 80. 'qual conselho cresce mais rápido' → últimos 3 meses vs 3 anteriores por conselho */
+async function _execCrescimento(intencao) {
+  const { a: aHoje, m: mHoje } = _hojeYM();
+  const ano = _anoAlvo(intencao);
+  const mid = _midAn(intencao), rot = _rotAn(intencao), conta = intencao.conta;
+  const lim = ano === aHoje ? mHoje : 12;
+  const janelas = { rec: [Math.max(1, lim - 3), lim - 1], ant: [Math.max(1, lim - 6), Math.max(0, lim - 4)] };
+  if (janelas.ant[1] < janelas.ant[0]) return { sucesso: true, tipo: 'sem_dados', texto: 'Poucos meses pra medir crescimento (preciso de 6).', fala: 'Sem dados.', tabela: null, grafico: null };
+  const porCons = {};
+  for (let m = janelas.ant[0]; m <= janelas.rec[1] && m >= 1; m++) {
+    const l = await _linhasFiltradas({ ano_ini: ano, mes_ini: m, ano_fim: ano, mes_fim: m }, intencao);
+    const lado = m >= janelas.rec[0] ? 'rec' : 'ant';
+    for (const x of l) {
+      const c = x.conselho || 'Sem conselho';
+      (porCons[c] ||= { rec: 0, ant: 0 })[lado] += _valAn(x, mid, conta);
+    }
+  }
+  const arr = Object.entries(porCons).filter(([, v]) => v.ant > 0 && v.rec > 0)
+    .map(([c, v]) => ({ c, ...v, pct: (v.rec - v.ant) / v.ant })).sort((x, y) => y.pct - x.pct);
+  if (!arr.length) return { sucesso: true, tipo: 'sem_dados', texto: `Sem dados suficientes por conselho ${_escopoAn(intencao)}.`, fala: 'Sem dados.', tabela: null, grafico: null };
+  return { sucesso: true, tipo: 'crescimento', titulo: `Crescimento por conselho — ${rot} — ${ano}`,
+    texto: `Crescimento de ${rot} (3 últimos meses × 3 anteriores, ${ano}): **${arr[0].c}** lidera com **${arr[0].pct >= 0 ? '+' : ''}${Math.round(arr[0].pct * 100)}%** (${_moeda(arr[0].ant)} → ${_moeda(arr[0].rec)}).`,
+    fala: `${arr[0].c} é o que mais cresce.`,
+    tabela: { colunas: ['Conselho', '3 meses antes', '3 últimos meses', 'Crescimento'],
+      linhas: arr.map(x => [x.c, _moeda(x.ant), _moeda(x.rec), `${x.pct >= 0 ? '+' : ''}${Math.round(x.pct * 100)}%`]) },
+    grafico: { tipo: 'barra', titulo: `Crescimento por conselho`, labels: arr.map(x => x.c), datasets: [{ label: '% crescimento', dados: arr.map(x => Math.round(x.pct * 100)) }] } };
+}
+
+/* ---------- bloco 9/10: voz, apresentação, robustez ---------- */
+const LS_RATE = 'sia_rate';
+const LS_FONTE = 'sia_fonte';
+const LS_CONF = 'sia_conf';
+const LS_USO = 'sia_uso';
+
+/* 81. 'fala mais devagar' → ajusta o ritmo do TTS */
+function _execVozRitmo(intencao) {
+  const rates = { lento: 0.72, normal: 1.08, rapido: 1.45 };
+  localStorage.setItem(LS_RATE, String(rates[intencao.ritmo] || rates.normal));
+  const rot = { lento: 'lenta', normal: 'normal', rapido: 'rápida' }[intencao.ritmo] || 'normal';
+  return { sucesso: true, tipo: 'voz_ritmo',
+    fala: intencao.ritmo === 'lento' ? 'Falando mais devagar agora.' : intencao.ritmo === 'rapido' ? 'Falando mais rápido.' : 'Velocidade normal.',
+    texto: `Velocidade da fala ajustada pra **${rot}**. Pede "fala mais devagar", "mais rápido" ou "velocidade normal" quando quiser.`,
+    tabela: null, grafico: null };
+}
+
+/* 82. 'pausa a leitura' / 'continua lendo' */
+function _execVozPausa(intencao) {
+  const t = _norm(intencao.pergunta || '');
+  const retomar = /continua|retoma|volta a ler|pode continuar/.test(t) && !/pausa|para|segura|congela/.test(t);
+  try {
+    if (retomar) speechSynthesis.resume();
+    else speechSynthesis.pause();
+  } catch (e) {}
+  return { sucesso: true, tipo: 'voz_pausa', fala: null,
+    texto: retomar ? '▶️ Retomando a leitura.' : '⏸️ Leitura pausada — fala "continua lendo" pra retomar.',
+    tabela: null, grafico: null };
+}
+
+/* 83. 'repete só o número' → fala só os valores da última resposta */
+function _execRepeteNum() {
+  const r = SIA_CTX.ultima_resp;
+  if (!r) return { sucesso: true, tipo: 'repete_num', texto: 'Ainda não respondi nada pra repetir.', fala: null, tabela: null, grafico: null };
+  const nums = [...String(r.fala || '') + ' ' + String(r.texto || '').split('\n')[0]]
+    .join(' ').match(/R\$\s*[\d.,]+|\d+(?:[.,]\d+)?\s*%/g) || [];
+  const fala = nums.length ? nums.slice(0, 4).join(' · ') : (r.fala || 'Sem valores na última resposta.');
+  return { sucesso: true, tipo: 'repete_num', texto: `🔊 ${fala}`, fala, tabela: null, grafico: null };
+}
+
+/* 87. 'aumenta a letra' / 'diminui a letra' / 'letra normal' */
+const _FONTES = [11, 12.5, 14, 15.5];
+function _aplicarFonte() {
+  document.documentElement.style.setProperty('--sia-fs', (+(localStorage.getItem(LS_FONTE)) || 12.5) + 'px');
+}
+function _execFonte(intencao) {
+  const cur = +(localStorage.getItem(LS_FONTE) || '12.5');
+  let idx = _FONTES.reduce((b, v, i) => Math.abs(v - cur) < Math.abs(_FONTES[b] - cur) ? i : b, 0);
+  idx = intencao.fonte_dir === 0 ? 1 : Math.max(0, Math.min(_FONTES.length - 1, idx + intencao.fonte_dir));
+  localStorage.setItem(LS_FONTE, String(_FONTES[idx]));
+  _aplicarFonte();
+  return { sucesso: true, tipo: 'fonte', fala: null,
+    texto: `Letra ajustada pra **${_FONTES[idx]}px**. "Aumenta a letra" sobe mais um degrau, "letra normal" volta.`,
+    tabela: null, grafico: null };
+}
+
+/* 97. 'desfaz essa resposta' → marca a última como errada no log */
+function _execDesfaz() {
+  const r = SIA_CTX.ultima_resp;
+  if (!r) return { sucesso: true, tipo: 'desfaz', texto: 'Não tenho resposta anterior pra marcar como errada.', fala: null, tabela: null, grafico: null };
+  _siaLog('feedback_neg', { pergunta: r.intencao?.pergunta || '', entendeu: r.tipo || '', desfeita: true });
+  SIA_CTX.ultima_resp = null;
+  try { _ctxSalvar(); } catch (e) {}
+  return { sucesso: true, tipo: 'desfaz', fala: 'Anotado — resposta marcada como errada.',
+    texto: 'Última resposta marcada como **errada** no log de melhoria — ela não vale mais como referência.',
+    tabela: null, grafico: null };
+}
+
+/* 94. 'mostra a confiança' → exibe o % de certeza no fim das respostas */
+function _execConfVisivel(intencao) {
+  localStorage.setItem(LS_CONF, intencao.conf_on ? '1' : '0');
+  return { sucesso: true, tipo: 'conf_visivel', fala: null,
+    texto: intencao.conf_on ? 'Agora eu mostro o **nível de confiança** no fim das respostas.' : 'Confiança escondida — "mostra a confiança" liga de novo.',
+    tabela: null, grafico: null };
+}
+
+/* 98. 'o que eu mais pergunto' → métricas de uso */
+function _siaUso(tipo, pergunta) {
+  try {
+    const u = { tipos: {}, perguntas: [], ...JSON.parse(localStorage.getItem(LS_USO) || '{}') };
+    u.tipos[tipo] = (u.tipos[tipo] || 0) + 1;
+    if (pergunta) u.perguntas.push(_norm(pergunta));
+    u.perguntas = u.perguntas.slice(-60);
+    localStorage.setItem(LS_USO, JSON.stringify(u));
+  } catch (e) {}
+}
+function _execStatsUso() {
+  let u = { tipos: {}, perguntas: [] };
+  try { u = { tipos: {}, perguntas: [], ...JSON.parse(localStorage.getItem(LS_USO) || '{}') }; } catch (e) {}
+  const log = (() => { try { return JSON.parse(localStorage.getItem(LS_LOG) || '[]'); } catch (e) { return []; } })();
+  const nErr = log.filter(l => ['nao_entendi', 'feedback_neg'].includes(l.tipo)).length;
+  const total = Object.values(u.tipos).reduce((a, b) => a + b, 0);
+  const top = Object.entries(u.tipos).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const freq = {}; for (const p of u.perguntas) freq[p] = (freq[p] || 0) + 1;
+  const topP = Object.entries(freq).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  if (!total) return { sucesso: true, tipo: 'stats_uso', fala: 'Sem uso registrado ainda.',
+    texto: 'Ainda não tenho uso registrado nesse aparelho — começa a perguntar que eu conto daqui pra frente.',
+    tabela: null, grafico: null };
+  return { sucesso: true, tipo: 'stats_uso', titulo: 'Seu uso do SIA',
+    texto: `Você já fez **${total}** consultas. Mais usadas: ${top.slice(0, 3).map(([tp, n]) => `**${tp}** (${n}×)`).join(' · ')}.` +
+      (topP.length ? ` Pergunta mais repetida: "${topP[0][0]}" (${topP[0][1]}×).` : '') +
+      ` Falhas registradas no log: **${nErr}**.`,
+    fala: `${total} consultas registradas.`,
+    tabela: { colunas: ['Tipo de consulta', 'Vezes'], linhas: top.map(([tp, n]) => [tp, n]) }, grafico: null };
+}
+
+/* 90. som sutil de confirmação — bip curto antes da fala */
+let _actx = null;
+function _bip() {
+  try {
+    _actx = _actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = _actx.createOscillator(), g = _actx.createGain();
+    o.type = 'sine'; o.frequency.value = 880;
+    g.gain.setValueAtTime(0.05, _actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, _actx.currentTime + 0.16);
+    o.connect(g); g.connect(_actx.destination);
+    o.start(); o.stop(_actx.currentTime + 0.18);
+  } catch (e) {}
+}
+
+/* 85. toque no gráfico → fullscreen */
+function _graficoFull(g) {
+  if (!g || typeof Chart === 'undefined') return;
+  const ov = document.createElement('div'); ov.className = 'sia-full';
+  const inner = document.createElement('div'); inner.className = 'sia-full-cv';
+  const cv = document.createElement('canvas'); inner.appendChild(cv);
+  const fechar = document.createElement('button'); fechar.type = 'button'; fechar.className = 'sia-full-x';
+  fechar.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+  inner.appendChild(fechar); ov.appendChild(inner); document.body.appendChild(ov);
+  const sair = () => ov.remove();
+  fechar.onclick = sair; ov.onclick = e => { if (e.target === ov) sair(); };
+  try {
+    const cor = getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim() || '#b98c3f';
+    new Chart(cv, { type: g.tipo === 'linha' ? 'line' : 'bar',
+      data: { labels: g.labels, datasets: g.datasets.map(d => ({ label: d.label, data: d.dados, borderColor: cor, backgroundColor: cor + '55', tension: .3, fill: g.tipo === 'linha' })) },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: true } },
+        scales: { x: { ticks: { font: { size: 13 }, color: '#fff' } }, y: { ticks: { font: { size: 13 }, color: '#fff' } } } } });
+  } catch (e) {}
+}
+
+/* 92. expressões já usadas com sucesso viram sugestão quando não entendo */
+function _simTokens(a, b) {
+  const A = new Set(_norm(a).split(' ').filter(w => w.length > 3));
+  const B = new Set(_norm(b).split(' ').filter(w => w.length > 3));
+  if (!A.size || !B.size) return false;
+  let hit = 0; B.forEach(w => { if (A.has(w)) hit++; });
+  return hit / Math.max(A.size, B.size) >= 0.5;
+}
+function _aprendidas(tAtual) {
+  let log = [];
+  try { log = JSON.parse(localStorage.getItem(LS_LOG) || '[]'); } catch (e) {}
+  const ok = log.filter(l => l.tipo === 'ok' && l.pergunta);
+  const freq = {};
+  for (const l of ok) freq[_norm(l.pergunta)] = (freq[_norm(l.pergunta)] || 0) + 1;
+  const candidatas = Object.keys(freq).sort((a, b) => freq[b] - freq[a]);
+  return candidatas.filter(p => _simTokens(p, tAtual)).slice(0, 3);
+}
+/* 99. sinônimos: termo que parece conta → sugere os nomes reais mais próximos */
+function _sugerirContas(texto) {
+  const t = _norm(texto);
+  const termos = t.split(' ').filter(w => w.length > 4 && !_mesEstrito(w) &&
+    !/quanto|total|gasto|gastou|paguei|conta|valor|foi|tinha|mostra|diz|esse|essa|este|este|desse|dessa/.test(w));
+  const sugs = [];
+  for (const termo of termos) {
+    const chave = Object.keys(CATALOG_CONTAS).find(nk => nk.includes(termo));
+    if (chave) { sugs.push(CATALOG_CONTAS[chave].chave); continue; }
+    const prox = _closeMatch(termo, Object.keys(CATALOG_CONTAS).map(k => k.slice(0, 24)), 0.62);
+    if (prox) { const nk = Object.keys(CATALOG_CONTAS).find(k => k.slice(0, 24) === prox); if (nk) sugs.push(CATALOG_CONTAS[nk].chave); }
+    if (sugs.length >= 3) break;
+  }
+  return [...new Set(sugs)].slice(0, 3);
+}
+
 /* 60. relatório do conselho/campo — documento multi-congregação (entradas × saídas × saldo) */
 async function _execRelatorioConselho(intencao) {
   const per = intencao.periodo;
@@ -2596,8 +3169,18 @@ function _execIndefinido(intencao, tentativa) {
       texto: 'Ainda não consegui entender. Eu respondo sobre **ofertas, dízimos, despesas, saldos, contas analíticas, extratos e membros**.',
       fala: 'Ainda não entendi.', sugestoes: null, tabela: null, grafico: null };
   }
+  /* 92/99. expressões aprendidas (log) e sinônimos de conta entram nos chutes */
+  const aprendidas = _aprendidas(intencao.pergunta || '');
+  const sinonimos = _sugerirContas(intencao.pergunta || '').map(c => `${c} em novembro`);
   const chutes = _chutesIndefinido(intencao);
   const padrao = chutes.every(s => SUGESTOES_PADRAO.includes(s));
+  const extras = [...aprendidas, ...sinonimos].filter(s => !chutes.includes(s));
+  if (extras.length) {
+    return { sucesso: false, tipo: 'indefinido',
+      texto: 'Não entendi essa — mas pelo que você já perguntou antes e pelas contas do campo, acho que quis algo assim:',
+      fala: 'Não entendi — tenta uma das opções na tela.',
+      sugestoes: [...extras, ...chutes].slice(0, 4), tabela: null, grafico: null };
+  }
   /* se falhou mas a conversa tem um assunto ativo, oferece continuações dele —
      é o caso "conversei sobre energia e ela se perdeu" */
   const topico = SIA_CTX.ultimo && (SIA_CTX.ultimo.conta?.rotulo ||
@@ -2697,7 +3280,9 @@ async function perguntar(texto) {
      'maior_item', 'ranking_contas', 'pct_conta', 'ranking_saldo', 'contas_zeradas',
      'conta_crescimento', 'ticket_medio', 'proporcao', 'detalhe_entradas',
      'detalhe_saidas', 'arrecadacao_semana', 'ranking_repasses', 'repasse_vs_op',
-     'copiar', 'relatorio_conselho'].includes(intencao.tipo));
+     'copiar', 'relatorio_conselho',
+     'anomalia', 'fora_curva', 'queda', 'variacao_membro', 'pendencias_fechamento',
+     'projecao', 'yoy', 'sazonalidade', 'diff_mes', 'crescimento'].includes(intencao.tipo));
   if (SIA_CTX.ultimo && ehCont && (achouAlgo || RE_CONTINUACAO.test(t) || intencao.media) &&
       !['saudacao', 'vazio'].includes(intencao.tipo)) {
     intencao = _mesclarContexto(intencao, SIA_CTX.ultimo);
@@ -2776,6 +3361,23 @@ async function perguntar(texto) {
     else if (intencao.tipo === 'ranking_repasses') resposta = await _execRankingRepasses(intencao);
     else if (intencao.tipo === 'repasse_vs_op') resposta = await _execRepasseVsOp(intencao);
     else if (intencao.tipo === 'relatorio_conselho') resposta = await _execRelatorioConselho(intencao);
+    else if (intencao.tipo === 'anomalia') resposta = await _execAnomalia(intencao);
+    else if (intencao.tipo === 'fora_curva') resposta = await _execForaCurva(intencao);
+    else if (intencao.tipo === 'queda') resposta = await _execQueda(intencao);
+    else if (intencao.tipo === 'variacao_membro') resposta = await _execVariacaoMembro(intencao);
+    else if (intencao.tipo === 'pendencias_fechamento') resposta = await _execPendencias(intencao);
+    else if (intencao.tipo === 'projecao') resposta = await _execProjecao(intencao);
+    else if (intencao.tipo === 'yoy') resposta = await _execYoY(intencao);
+    else if (intencao.tipo === 'sazonalidade') resposta = await _execSazonalidade(intencao);
+    else if (intencao.tipo === 'diff_mes') resposta = await _execDiffMes(intencao);
+    else if (intencao.tipo === 'crescimento') resposta = await _execCrescimento(intencao);
+    else if (intencao.tipo === 'voz_ritmo') resposta = _execVozRitmo(intencao);
+    else if (intencao.tipo === 'voz_pausa') resposta = _execVozPausa(intencao);
+    else if (intencao.tipo === 'repete_num') resposta = _execRepeteNum();
+    else if (intencao.tipo === 'fonte') resposta = _execFonte(intencao);
+    else if (intencao.tipo === 'desfaz') resposta = _execDesfaz();
+    else if (intencao.tipo === 'conf_visivel') resposta = _execConfVisivel(intencao);
+    else if (intencao.tipo === 'stats_uso') resposta = _execStatsUso();
     else resposta = await _execTotalPeriodo(intencao);
   } catch (e) {
     resposta = { sucesso: false, tipo: 'erro', texto: 'Deu erro ao consultar os dados — tenta de novo.', fala: 'Erro na consulta.', tabela: null, grafico: null };
@@ -2790,13 +3392,49 @@ async function perguntar(texto) {
   if (intencao.tipo === 'indefinido' || intencao.tipo === 'vazio') _siaLog('nao_entendi', { pergunta: texto });
   else if (resposta.tipo === 'sem_dados') _siaLog('sem_dados', { pergunta: texto, entendeu: intencao.tipo });
   else if (resposta.sucesso && (+intencao.confianca || 0) < 0.5) _siaLog('confianca_baixa', { pergunta: texto, conf: intencao.confianca, entendeu: intencao.tipo });
+  /* sucessos entram no log — expressões aprendidas viram sugestão depois (item 92) */
+  if (resposta.sucesso && !['acao', 'repete', 'repete_num', 'cancelar', 'voz_ritmo', 'voz_pausa', 'fonte',
+    'desfaz', 'conf_visivel', 'stats_uso', 'volta', 'capacidades', 'exemplo', 'recap', 'glossario', 'modo',
+    'saudacao', 'desambiguacao', 'localizar_ui'].includes(resposta.tipo)) {
+    _siaLog('ok', { pergunta: texto, entendeu: resposta.tipo });
+    _siaUso(resposta.tipo, texto);
+  } else if (resposta.sucesso === false) {
+    _siaUso('falha:' + resposta.tipo, texto);
+  }
+  /* 93. fonte clicável: resposta carrega de onde veio o dado */
+  if (resposta.sucesso && !resposta.fonte) {
+    const FM = { dizimos_membro: 'lançamentos semanais', variacao_membro: 'lançamentos semanais',
+      membros: 'rol de dizimistas', cadastro_membros: 'rol de dizimistas', contato_membro: 'rol de dizimistas',
+      compara_membros: 'rol de dizimistas' };
+    const ft = FM[resposta.tipo] || FM[intencao.tipo];
+    if (ft || resposta.tabela || resposta.grafico)
+      resposta.fonte = { rotulo: ft || 'movimento financeiro', cmd: 'abre o ' + (ft || 'movimento financeiro') };
+  }
+  /* 94. confiança visível opcional */
+  if (localStorage.getItem(LS_CONF) === '1' && resposta.texto && !['acao'].includes(resposta.tipo)) {
+    const pct = Math.round((+intencao.confianca || 0) * 100);
+    resposta.texto += `\n\n_🎯 confiança: ${pct}%_`;
+  }
+  /* 96/100. modo offline (cache velho serviu) + fumaça de base vazia */
+  if (_cache.offline) {
+    resposta.texto = (resposta.texto || '') + '\n\n_⚠️ sem internet — mostrando dados do último cache._';
+    _cache.offline = false;
+  } else if (resposta.tipo === 'sem_dados' && !SIA_CTX._fumaca && intencao.periodo?.implicito) {
+    SIA_CTX._fumaca = true;
+    try {
+      const { a } = _hojeYM();
+      const tudo = await _linhasFiltradas({ ano_ini: a, mes_ini: 1, ano_fim: a, mes_fim: 12 }, {});
+      if (!tudo.length) resposta.texto += '\n\n_⚠️ a base inteira está vazia — confere se o app sincronizou os dados._';
+    } catch (e) {}
+  }
 
   if (intencao.subtipo === 'despedida') { SIA_CTX.ultimo = null; SIA_CTX.pendentes = null; SIA_CTX.historico = []; }
   if (resposta.tipo === 'desambiguacao' && resposta.sugestoes?.length) SIA_CTX.pendentes = resposta.sugestoes;
   else if (resposta.tipo !== 'desambiguacao') SIA_CTX.pendentes = null;
 
   if (['indefinido', 'saudacao', 'desambiguacao', 'repete', 'cancelar', 'acao', 'copiar', 'localizar_ui',
-       'volta', 'capacidades', 'exemplo', 'recap', 'glossario', 'modo'].includes(intencao.tipo) || !resposta.sucesso) {
+       'volta', 'capacidades', 'exemplo', 'recap', 'glossario', 'modo',
+       'voz_ritmo', 'voz_pausa', 'repete_num', 'fonte', 'desfaz', 'conf_visivel', 'stats_uso'].includes(intencao.tipo) || !resposta.sucesso) {
     /* não guarda contexto de falhas */
   } else {
     SIA_CTX.falhas = 0;
@@ -2883,7 +3521,7 @@ function _injCss() {
   @keyframes siaUp{from{transform:translateY(40px);opacity:0}to{transform:translateY(0);opacity:1}}
   .sia-msg{display:flex;margin:8px 10px}
   .sia-msg.sia-user{justify-content:flex-end}
-  .sia-bolha{max-width:86%;padding:9px 12px;border-radius:16px;font-size:12.5px;line-height:1.5;
+  .sia-bolha{max-width:86%;padding:9px 12px;border-radius:16px;font-size:var(--sia-fs,12.5px);line-height:1.5;
     background:var(--bg-main);border:1px solid var(--border-color);color:var(--text-main)}
   .sia-user .sia-bolha{background:var(--color-primary);color:#fff;border-color:transparent}
   .sia-bolha b{font-weight:700}
@@ -2899,7 +3537,16 @@ function _injCss() {
     margin:0 1.5px;animation:siaType 1s infinite}
   .sia-typing i:nth-child(2){animation-delay:.15s}.sia-typing i:nth-child(3){animation-delay:.3s}
   @keyframes siaType{0%,100%{opacity:.3;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
-  .sia-canvas-box{margin-top:8px;height:150px;position:relative}
+  .sia-canvas-box{margin-top:8px;height:150px;position:relative;cursor:zoom-in}
+  .sia-fonte{display:inline-flex;align-items:center;gap:4px;margin-top:8px;font-size:9.5px;
+    padding:3px 9px;border-radius:999px;border:1px solid var(--border-color);cursor:pointer;
+    background:transparent;color:var(--text-muted)}
+  .sia-fonte:active{border-color:var(--color-primary);color:var(--color-primary)}
+  .sia-full{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.92);display:flex;
+    align-items:center;justify-content:center;animation:siaUp .22s ease}
+  .sia-full-cv{width:92vw;height:70vh;position:relative}
+  .sia-full-x{position:absolute;top:-36px;right:0;background:none;border:none;color:#fff;
+    font-size:22px;cursor:pointer;padding:4px 8px}
   .sia-fb{display:flex;gap:6px;margin-top:6px;justify-content:flex-end}
   .sia-fb-btn{width:26px;height:22px;border-radius:7px;border:1px solid var(--border-color);
     background:transparent;color:var(--text-muted);font-size:10px;cursor:pointer}
@@ -3038,6 +3685,8 @@ function _addMsg(resp, ehUser) {
   }
   if (!ehUser && resp && resp.grafico && typeof Chart !== 'undefined') {
     const box2 = document.createElement('div'); box2.className = 'sia-canvas-box';
+    box2.title = 'Toque pra ampliar';
+    box2.onclick = () => _graficoFull(resp.grafico);   /* 85. fullscreen ao tocar */
     const cv = document.createElement('canvas'); box2.appendChild(cv); b.appendChild(box2);
     setTimeout(() => {
       try {
@@ -3064,6 +3713,14 @@ function _addMsg(resp, ehUser) {
     meta.innerHTML = '<i class="fa-solid fa-arrow-rotate-left mr-1"></i>contexto anterior';
     b.appendChild(meta);
   }
+  /* 93. fonte clicável — "via movimento financeiro" abre a aba de origem */
+  if (!ehUser && resp && resp.fonte) {
+    const f = document.createElement('button');
+    f.type = 'button'; f.className = 'sia-fonte';
+    f.innerHTML = `<i class="fa-solid fa-link mr-1"></i>via ${resp.fonte.rotulo}`;
+    f.onclick = () => siaEnviarTexto(resp.fonte.cmd);
+    b.appendChild(f);
+  }
   /* feedback 👍/👎 — alimenta o log de aprendizado */
   if (!ehUser && resp && !['saudacao'].includes(resp.tipo)) {
     const idx = _RESP.push(resp) - 1;
@@ -3075,6 +3732,11 @@ function _addMsg(resp, ehUser) {
       bt.onclick = () => { siaFeedback(idx, nota, fb); };
       return bt;
     };
+    /* 88. botão 🔊 por bolha — lê a resposta em voz alta */
+    const bvoz = document.createElement('button'); bvoz.type = 'button'; bvoz.className = 'sia-fb-btn';
+    bvoz.innerHTML = '<i class="fa-solid fa-volume-high"></i>'; bvoz.title = 'Ouvir a resposta';
+    bvoz.onclick = () => { _bip(); _falar(resp.fala || String(resp.texto || '')); };
+    fb.appendChild(bvoz);
     fb.appendChild(mk(1, 'fa-thumbs-up')); fb.appendChild(mk(0, 'fa-thumbs-down'));
     b.appendChild(fb);
   }
@@ -3116,17 +3778,18 @@ function _falar(txt) {
     const vozes = speechSynthesis.getVoices().filter(v => /^pt/i.test(v.lang));
     const voz = vozes.find(v => /natural|online|neural/i.test(v.name)) || vozes[0];
     const limpo = txt.replace(/\*+/g, '').replace(/_/g, '');
+    const rate = +(localStorage.getItem(LS_RATE) || 0) || 1.08;
     limpo.split(/(?<=[.!?:;])\s+/).filter(Boolean).forEach(frase => {
       const u = new SpeechSynthesisUtterance(frase);
       if (voz) u.voice = voz;
-      u.rate = 1.08; u.pitch = 1.05; u.lang = 'pt-BR';
+      u.rate = rate; u.pitch = 1.05; u.lang = 'pt-BR';
       _falando = u;
       speechSynthesis.speak(u);
     });
   } catch (e) {}
 }
 
-let _rec = null, _gravando = false, _finalTxt = '';
+let _rec = null, _gravando = false, _finalTxt = '', _pausado = false;
 function _initMic() {
   const btn = document.getElementById('sia-mic'); if (!btn) return;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -3138,16 +3801,23 @@ function _initMic() {
       _rec.lang = 'pt-BR';
       _rec.continuous = true;   // push-to-talk: não corta no silêncio
       _rec.interimResults = true;
-      _finalTxt = ''; _gravando = true;
-      btn.style.color = '#ef4444';
       const inp = document.getElementById('sia-inp');
-      if (inp) inp.value = '';
+      /* 89. ditar em partes: retomando pausa → continua do texto que ficou */
+      _finalTxt = _pausado ? (inp?.value || '') + ' ' : '';
+      _pausado = false;
+      _gravando = true;
+      btn.style.color = '#ef4444';
+      if (inp && !_finalTxt.trim()) inp.value = '';
       _rec.onresult = ev => {
         if (!_gravando) return; // eventos tardios após stop não sujam o campo
         let interim = '';
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          if (ev.results[i].isFinal) _finalTxt += ev.results[i][0].transcript + ' ';
-          else interim += ev.results[i][0].transcript;
+          const tx = ev.results[i][0].transcript;
+          if (ev.results[i].isFinal) {
+            /* 89. 'espera…' no fim da frase → pausa a ditada SEM enviar */
+            if (/\bespera\b[\s.!?…]*$/i.test(tx.trim())) { _pausarDitado(); return; }
+            _finalTxt += tx + ' ';
+          } else interim += tx;
         }
         if (inp) inp.value = (_finalTxt + interim).trim();
       };
@@ -3162,12 +3832,18 @@ function _initMic() {
         }
       };
       _rec.start();
-      if (typeof toast === 'function') toast('Ouvindo… toque de novo para enviar.');
+      if (typeof toast === 'function') toast('Ouvindo… "espera" pausa sem enviar, toque de novo para enviar.');
     } catch (e) {
       _gravando = false; btn.style.color = 'var(--text-muted)';
       if (typeof toast === 'function') toast('Reconhecimento de voz indisponível — digite a pergunta.');
     }
   };
+}
+function _pausarDitado() {
+  _gravando = false; _pausado = true;
+  try { _rec && _rec.stop(); } catch (e) {}
+  const btn = document.getElementById('sia-mic'); if (btn) btn.style.color = 'var(--color-primary)';
+  if (typeof toast === 'function') toast('Pausado — toca o mic pra continuar ditando.');
 }
 function _pararGravacao(enviar) {
   _gravando = false; _finalTxt = '';
@@ -3214,6 +3890,7 @@ async function _perguntarEResponder(txt) {
         const resp = await perguntar(parte);
         tp.remove();
         _addMsg(resp, false);
+        if (siaSomOn()) _bip(); // 90. confirmação sutil antes da fala
         if (resp.fala && siaSomOn()) _falar(resp.fala);
       } catch (e) {
         tp.remove();
@@ -3239,6 +3916,7 @@ function siaBoot() {
   _hookVisao();
   siaRenderMenuItem();
   siaRenderFab();
+  try { _aplicarFonte(); } catch (e) {}
   if (siaAtivo()) siaAquecer();
 }
 
