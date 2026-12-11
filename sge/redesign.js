@@ -72,6 +72,17 @@
       .rd-atalho:active{transform:scale(.96)}
       @keyframes rdIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
       .rd-entra{opacity:0;animation:rdIn .5s cubic-bezier(.2,.8,.3,1) forwards}
+      /* menu de módulo em tiles (financeiro/dizimistas, layout novo) */
+      .rd-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+      .rd-tiles:has(> :only-child){grid-template-columns:1fr}
+      .rd-tile{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px;
+        background:var(--bg-card);border:1px solid var(--border-color);border-radius:18px;text-align:left;cursor:pointer;
+        box-shadow:0 1px 2px rgba(15,23,42,.05),0 10px 24px -16px var(--card-glow,rgba(0,0,0,.15));
+        transition:transform .14s ease,box-shadow .14s ease;font:inherit}
+      .rd-tile:active{transform:scale(.97)}
+      .rd-tile-ic{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:15px}
+      .rd-tile>b{font-size:12px;font-weight:800}
+      .rd-tile>span{font-size:9.5px;color:var(--text-muted);line-height:1.35}
     `;
     document.head.appendChild(st);
   }
@@ -103,13 +114,16 @@
         const novo = localStorage.getItem(LS_RD) === '0';
         localStorage.setItem(LS_RD, novo ? '1' : '0');
         rdAplicar(); rdRenderMenuItem();
+        // a SIA vive dentro deste modo — o FAB entra/sai junto
+        if (window.siaRenderFab) siaRenderFab();
+        if (!novo) document.getElementById('sia-panel')?.remove();
         if (typeof fecharMenuEngrenagem === 'function') fecharMenuEngrenagem();
         if (typeof mudarVisao === 'function') { try { moduloAtual = ''; mudarVisao('dashboard'); } catch (e) {} }
       };
     }
     const on = rdAtivo();
     item.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles text-sm" style="color:${on ? 'var(--color-primary)' : 'var(--text-muted)'}"></i>
-      <span style="color:var(--text-main)">Novo visual (beta)</span>
+      <span style="color:var(--text-main)">Novo modo (visual + ${(window.SIA && SIA.nome) || 'SIA'})</span>
       <span class="ml-auto text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full"
         style="background:${on ? 'var(--color-primary-light)' : 'var(--bg-input)'};color:${on ? 'var(--color-primary)' : 'var(--text-muted)'}">${on ? 'Ativo' : 'Desligado'}</span>`;
   }

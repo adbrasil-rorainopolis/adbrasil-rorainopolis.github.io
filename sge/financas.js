@@ -233,6 +233,30 @@ window.renderDizimistas = function(){
   dizMenu();
 };
 
+/* Menu do módulo em tiles (novo visual): mesmo conteúdo, grid 2 colunas
+   com ícone em chip colorido. Só se gera quando rdAtivo() — o layout
+   clássico de lista fica intacto fora do modo novo. */
+function _rdTiles(grupos, meta, permitida){
+  if (!(window.rdAtivo && rdAtivo())) return null;
+  const blocos = grupos.map(g => {
+    const itens = g.abas.filter(permitida);
+    if (!itens.length) return '';
+    return `<div>
+      <p class="flex items-center gap-1.5 text-[9px] font-extrabold uppercase tracking-widest px-1 mb-1.5" style="color:var(--text-muted)"><i class="fa-solid ${g.icone} text-[8px] opacity-60"></i>${g.titulo}</p>
+      <div class="rd-tiles">
+      ${itens.map(t => {
+        const m = meta[t];
+        return `<button onclick="finAba('${t}')" class="rd-tile">
+          <span class="rd-tile-ic" style="background:${m.cor}22;color:${m.cor}"><i class="fa-solid ${m.icone}"></i></span>
+          <b>${m.nome}</b><span>${m.desc}</span>
+        </button>`;
+      }).join('')}
+      </div>
+    </div>`;
+  }).filter(Boolean).join('');
+  return blocos || null;
+}
+
 window.dizMenu = function(){
   F.aba = null;
   el('fin-ctx')?.classList.add('hidden');
@@ -243,6 +267,13 @@ window.dizMenu = function(){
     { titulo: 'Movimento',               icone: 'fa-receipt',    abas: ['semanal'] },
     { titulo: 'Registros',               icone: 'fa-book',       abas: ['mapa', 'livro'] },
   ];
+  const tiles = _rdTiles(grupos, DIZ_TELA_META, dizAbaPermitida);
+  if (tiles) {
+    menu.innerHTML = `<div id="diz-panorama"></div><div class="space-y-4">${tiles}</div>`;
+    menu.classList.remove('hidden');
+    _dizPanorama();
+    return;
+  }
   const blocos = grupos.map(g => {
     const itens = g.abas.filter(dizAbaPermitida);
     if (!itens.length) return '';
@@ -642,6 +673,12 @@ window.finMenu = function(){
     { titulo: 'Campo',               icone: 'fa-church',       abas: ['movfin', 'prebenda', 'despesas', 'prestconv'] },
     { titulo: 'Eventos',             icone: 'fa-note-sticky',  abas: ['orcamentos'] },
   ];
+  const tiles = _rdTiles(grupos, FIN_ABAS_META, finAbaPermitida);
+  if (tiles) {
+    menu.innerHTML = `<div class="space-y-5">${tiles}</div>`;
+    menu.classList.remove('hidden');
+    return;
+  }
   const blocos = grupos.map(g => {
     const itens = g.abas.filter(finAbaPermitida);
     if (!itens.length) return '';

@@ -3489,7 +3489,11 @@ function siaAutorizado() {
     return DONOS.some(d => nome.includes(_norm(d)));
   } catch (e) { return false; }
 }
-function siaAtivo() { return siaAutorizado() && localStorage.getItem(LS_ATIVO) === '1'; }
+/* A SIA vive dentro do "novo visual": o toggle único do menu liga/desliga
+   o pacote inteiro. Sem redesign.js carregado, segue ativa pro autorizado. */
+function siaAtivo() {
+  return siaAutorizado() && (window.rdAtivo ? rdAtivo() : localStorage.getItem(LS_ATIVO) !== '0');
+}
 function siaAlternar() {
   const novo = !siaAtivo();
   localStorage.setItem(LS_ATIVO, novo ? '1' : '0');
@@ -3591,22 +3595,10 @@ function siaRenderFab() {
   }
 }
 
+/* O toggle separado da SIA saiu do menu: o pacote "novo visual + SIA" é
+   controlado pelo item do redesign (rd-menu-item). */
 function siaRenderMenuItem() {
-  const menu = document.getElementById('menu-engrenagem');
-  if (!menu) return;
-  let item = document.getElementById('sia-menu-item');
-  if (!siaAutorizado()) { if (item) item.remove(); return; }
-  if (!item) {
-    item = document.createElement('div');
-    item.id = 'sia-menu-item';
-    item.className = 'theme-option-item px-3.5 py-2.5 rounded-xl flex items-center gap-2.5 text-xs font-medium cursor-pointer';
-    const contaSec = [...menu.querySelectorAll('div')].find(d => d.textContent.trim() === 'Sistema');
-    if (contaSec) menu.insertBefore(item, contaSec); else menu.appendChild(item);
-    item.onclick = () => { if (typeof fecharMenuEngrenagem === 'function') fecharMenuEngrenagem(); siaAlternar(); };
-  }
-  const on = siaAtivo();
-  item.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles text-[12px]" style="color:${on ? 'var(--color-primary)' : 'var(--text-muted)'}"></i>
-    ${on ? 'Desativar' : 'Ativar'} ${SIA_NOME} · assistente`;
+  document.getElementById('sia-menu-item')?.remove();
 }
 
 function siaAbrir() {
