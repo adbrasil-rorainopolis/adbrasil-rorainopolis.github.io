@@ -72,6 +72,9 @@
       .rd-atalho:active{transform:scale(.96)}
       @keyframes rdIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
       .rd-entra{opacity:0;animation:rdIn .5s cubic-bezier(.2,.8,.3,1) forwards}
+      /* transição entre módulos mais ágil (o delay JS cai pra 120ms junto) */
+      .rd-on #dash-conteudo{transition:opacity .15s ease,filter .15s ease}
+      .rd-on #dash-conteudo.hub-conteudo-esmaecido{filter:blur(2px)}
       /* menu de módulo em tiles (financeiro/dizimistas, layout novo) */
       .rd-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
       .rd-tiles:has(> :only-child){grid-template-columns:1fr}
@@ -244,6 +247,18 @@
   }
   const _pct = (atual, ant) => (ant && +ant) ? ((atual - ant) / Math.abs(ant)) * 100 : null;
 
+  /* cache do movimento mensal — o panorama refaz até ~12 requests a cada
+     visita; os totais do mês mudam pouco, 5min de TTL é seguro */
+  const _movCache = new Map();
+  async function _mov(ano, mes, token) {
+    const k = `${ano}|${mes}`;
+    const c = _movCache.get(k);
+    if (c && Date.now() - c.t < 5 * 60e3) return c.d;
+    const d = await api('carregar_movimento_financeiro', { ano, mes }, token).catch(() => null);
+    _movCache.set(k, { t: Date.now(), d });
+    return d;
+  }
+
   /* ---------- financeiro: mesmo motor do dash, slides com cara nova ---------- */
   async function rdCarregarFin(token) {
     const corpo = document.getElementById('rd-fin-corpo');
@@ -254,17 +269,26 @@
       if (!lista.length) { corpo.innerHTML = '<div class="text-xs py-2" style="color:var(--text-muted)">Nenhum período importado ainda.</div>'; return; }
       const mesIdx = p => (+p.ano) * 100 + MESES.findIndex(m => m.toLowerCase() === String(p.mes).toLowerCase());
       const ord = lista.slice().sort((a, b) => mesIdx(b) - mesIdx(a));
+      /* sonda os 4 períodos mais recentes EM PARALELO e reusa as respostas —
+         antes eram até 4 round-trips em série no carregamento do card */
+      const sondas = await Promise.all(
+        ord.slice(0, 4).map(p => _mov(p.ano, p.mes, token))
+      );
+      const porPeriodo = new Map();
+      ord.slice(0, 4).forEach((p, i) => porPeriodo.set(`${p.ano}|${p.mes}`, sondas[i]));
       let ultimo = null, mov = null, t = null;
       for (const p of ord.slice(0, 4)) {
-        const tent = await api('carregar_movimento_financeiro', { ano: p.ano, mes: p.mes }, token).catch(() => null);
-        const tot = _cfTotais(tent);
-        if (tot) { ultimo = p; mov = tent; t = tot; break; }
+        const tot = _cfTotais(porPeriodo.get(`${p.ano}|${p.mes}`));
+        if (tot) { ultimo = p; mov = porPeriodo.get(`${p.ano}|${p.mes}`); t = tot; break; }
       }
       if (!t) { corpo.innerHTML = '<div class="text-xs py-2" style="color:var(--text-muted)">Sem totais nos períodos recentes.</div>'; return; }
       const perEl = document.getElementById('rd-fin-periodo');
       if (perEl) perEl.textContent = `${ultimo.mes} / ${ultimo.ano}` + (mov.escopo_resumo ? ' · ' + mov.escopo_resumo : '');
       const anteriores = lista.filter(p => p.ano === ultimo.ano && mesIdx(p) < mesIdx(ultimo));
-      const movsAnt = await Promise.all(anteriores.map(p => api('carregar_movimento_financeiro', { ano: p.ano, mes: p.mes }, token).catch(() => null)));
+      const movsAnt = await Promise.all(anteriores.map(p =>
+        porPeriodo.has(`${p.ano}|${p.mes}`)
+          ? Promise.resolve(porPeriodo.get(`${p.ano}|${p.mes}`))
+          : _mov(p.ano, p.mes, token)));
       const totsAnt = movsAnt.map(_cfTotais).filter(Boolean);
       const doAno = [t, ...totsAnt];
       const serie = totsAnt.map(x => +x.total_entradas || 0).reverse();

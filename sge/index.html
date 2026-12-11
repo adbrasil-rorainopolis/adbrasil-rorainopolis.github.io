@@ -2136,7 +2136,7 @@ function mudarVisao(mod){
     renderModulo(mod);
     conteudo.classList.remove('hub-conteudo-esmaecido');
     conteudo.scrollTop = 0;
-  }, 230);
+  }, (window.rdAtivo && rdAtivo()) ? 120 : 230);
 }
 
 function renderModulo(mod){
