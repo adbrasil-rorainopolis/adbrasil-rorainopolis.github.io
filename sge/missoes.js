@@ -110,7 +110,7 @@ const M = {
 /* ---------- Shell ---------- */
 const ABAS_MIS = [
   ['arrecadacao', 'Arrecadação', 'fa-hand-holding-heart', '#fb923c'],
-  ['historico',   'Histórico & Evolução', 'fa-chart-line', '#38bdf8'],
+  ['historico',   'Histórico', 'fa-chart-line', '#38bdf8'],
   ['metas',       'Metas Anuais', 'fa-bullseye', '#34d399'],
 ];
 
@@ -122,10 +122,10 @@ window.renderMissoes = function(){
         <div class="flex-1 min-w-0"><h2 class="font-bold text-sm">Missões</h2><p class="text-[10px] opacity-60">Arrecadação missionária do campo — EBD, Culto de Missões, Oferta Missionária e Círculo de Oração</p></div>
         <button onclick="ajudaAbrir('missoes')" title="Como usar — ajuda do módulo" class="w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 cursor-pointer text-[13px] font-extrabold" style="border-color:var(--border-color);color:var(--color-primary)">?</button>
       </div>
-      <div class="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1" style="scrollbar-width:none">
-        ${ABAS_MIS.filter(([id]) => sgeAbaPermitida('missoes', id)).map(([id, nome, ico, cor]) => `<button onclick="missoesAba('${id}')" id="mnav-${id}" class="mis-nav shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold border cursor-pointer whitespace-nowrap" style="border-color:var(--border-color)"><i class="fa-solid ${ico}" style="color:${cor}"></i>${nome}</button>`).join('')}
+      <div class="flex gap-1.5 overflow-x-auto pb-1" style="scrollbar-width:none">
+        ${ABAS_MIS.filter(([id]) => sgeAbaPermitida('missoes', id)).map(([id, nome, ico, cor]) => `<button onclick="missoesAba('${id}')" id="mnav-${id}" class="mis-nav flex-1 min-w-0 flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl text-[11px] font-bold border cursor-pointer" style="border-color:var(--border-color)"><i class="fa-solid ${ico} shrink-0" style="color:${cor}"></i><span class="truncate">${nome}</span></button>`).join('')}
       </div>
-      <div id="missoes-corpo"><div class="flex items-center justify-center gap-2.5 py-16 text-xs" style="color:var(--text-muted)"><div class="spin"></div>Carregando módulo…</div></div>
+      <div id="missoes-corpo" class="space-y-3"><div class="flex items-center justify-center gap-2.5 py-16 text-xs" style="color:var(--text-muted)"><div class="spin"></div>Carregando módulo…</div></div>
     </div>`;
   missoesAba(M.aba);
 };
