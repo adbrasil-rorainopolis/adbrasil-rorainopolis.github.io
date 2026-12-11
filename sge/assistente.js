@@ -846,8 +846,9 @@ const PALAVRAS_AGRADECIMENTO = new Set('obrigado obrigada valeu thanks grato gra
 const PALAVRAS_DESPEDIDA = new Set('tchau adeus flw falou fui ate mais ate logo ate breve xau bjo beijo abraco'.split(' '));
 
 /* tira a 'embalagem' social do começo da frase — 'por favor verifica pra mim X' → 'X' */
-const RE_PREFIXO = /^(?:por favor|sera que|me faz o favor de|faz o favor(?:\s+de)?|voce pode|pode me|consegue me|quero saber|gostaria de saber|queria saber|preciso saber|me ajuda(?:\s+com)?|veja|ve|olha|verifica(?:\s+pra mim)?|confere(?:\s+pra mim)?|procura(?:\s+pra mim)?|pesquisa(?:\s+pra mim)?|consulta|me diz|me diga|me fala|me mostra|me conta|me traz|me de|me da|sabe me dizer|sabe dizer|me informa|queria ver|quero ver|da pra ver|tem como ver|pode ver|pode conferir|da uma olhada|joga ai|manda ai|traz ai|sabe quanto|sabe como|tu sabe|voce sabe|vc sabe|me explica|explica|so pra saber|pergunta:|rapidinho|favor verificar|favor conferir|saber|desejo saber|preciso ver|me responde|responde ai|manda ver|bora ver|vamos ver)\s+/;
-const _limparPrefixos = t => { let out = t; for (let i = 0; i < 2; i++) out = out.replace(RE_PREFIXO, ''); return out.trim(); };
+const RE_PREFIXO = /^(?:por favor|sera que|me faz o favor de|faz o favor(?:\s+de)?|voce pode|pode me|consegue me|quero saber|gostaria de saber|queria saber|preciso saber|me ajuda(?:\s+com)?|veja|ve|olha|verifica(?:\s+pra mim)?|verifica ai|confere(?:\s+pra mim)?|confere ai|checa(?:\s+ai)?|procura(?:\s+pra mim)?|pesquisa(?:\s+pra mim)?|consulta|me diz|me diga|me fala|me mostra|me conta|me traz|me de|me da|sabe me dizer|sabe dizer|me informa|queria ver|quero ver|da pra ver|tem como ver|pode ver|pode conferir|da uma olhada|joga ai|manda ai|traz ai|puxa ai|cata ai|abre ai|fala ai|ve ai|sabe quanto|sabe como|tu sabe|voce sabe|vc sabe|me explica|explica|so pra saber|pergunta:|rapidinho|favor verificar|favor conferir|saber|desejo saber|preciso ver|me responde|responde ai|manda ver|bora ver|vamos ver|e ai|ai|tal|entao|bora|vamos la|xereta|psiu)\s+/;
+const RE_SUFIXO = /(?:\s+(?:ai|por favor|pra mim|por gentileza|tal|valeu|obrigad[oa]|ok|beleza|pfv|pf|favor|porfa|por favo+))+\s*$/;
+const _limparPrefixos = t => { let out = t; for (let i = 0; i < 2; i++) { out = out.replace(RE_PREFIXO, '').replace(RE_SUFIXO, ''); } return out.trim(); };
 
 async function interpretar(texto) {
   const tOrig = _norm(texto);
@@ -1803,6 +1804,8 @@ const _CAT_LOG = { nao_entendi: 'interpretacao', confianca_baixa: 'interpretacao
   sem_dados: 'dados', feedback_neg: 'feedback', feedback_pos: 'feedback', ok: 'uso' };
 function _siaLog(tipo, dados) {
   try {
+    if (dados && typeof dados.pergunta === 'string' && dados.pergunta.length > 140)
+      dados = { ...dados, pergunta: dados.pergunta.slice(0, 140) };
     const arr = JSON.parse(localStorage.getItem(LS_LOG) || '[]');
     arr.push({ em: new Date().toISOString(), tipo, cat: _CAT_LOG[tipo] || 'uso', ...dados });
     localStorage.setItem(LS_LOG, JSON.stringify(arr.slice(-400)));
@@ -3447,7 +3450,7 @@ async function perguntar(texto) {
       maior_lado: intencao.maior_lado, maior_menor: intencao.maior_menor,
       rc_lado: intencao.rc_lado, rc_n: intencao.rc_n, tk_sub: intencao.tk_sub };
     /* memória da conversa — guarda as últimas 8 intenções resolvidas */
-    SIA_CTX.historico = [...(SIA_CTX.historico || []), { ...SIA_CTX.ultimo, pergunta: texto }].slice(-8);
+    SIA_CTX.historico = [...(SIA_CTX.historico || []), { ...SIA_CTX.ultimo, pergunta: String(texto || '').slice(0, 140) }].slice(-8);
   }
 
   const naoRec = intencao.congregacao_nao_reconhecida;
@@ -3508,8 +3511,10 @@ function _injCss() {
     background:linear-gradient(135deg,var(--color-primary),var(--color-primary-hover,var(--color-primary)));
     color:#fff;display:flex;align-items:center;justify-content:center;
     box-shadow:0 8px 24px -6px var(--card-glow,rgba(0,0,0,.35));
-    animation:siaFloat 3.2s ease-in-out infinite;transition:transform .18s ease}
+    animation:siaIn .55s cubic-bezier(.2,.8,.3,1) backwards,siaFloat 3.2s ease-in-out .6s infinite;
+    transition:transform .18s ease}
   #sia-fab:active{transform:scale(.92)}
+  @keyframes siaIn{0%{transform:scale(0);opacity:0}70%{transform:scale(1.14);opacity:1}100%{transform:scale(1);opacity:1}}
   @keyframes siaFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
   #sia-fab .sia-dot{position:absolute;top:2px;right:2px;width:11px;height:11px;border-radius:50%;
     background:#34d399;border:2px solid var(--bg-surface,#fff)}
@@ -3572,7 +3577,8 @@ function _hookVisao() {
 
 function siaRenderFab() {
   let fab = document.getElementById('sia-fab');
-  if (!siaAtivo() || _modSiaAtual() !== 'dashboard') { if (fab) fab.remove(); return; }
+  const appAberto = document.body.classList.contains('app-aberto');
+  if (!siaAtivo() || !appAberto || _modSiaAtual() !== 'dashboard') { if (fab) fab.remove(); return; }
   if (!fab) {
     _injCss();
     fab = document.createElement('button');
@@ -3929,6 +3935,7 @@ window.siaLimparContexto = siaLimparContexto;
 window.siaAlternarSom = siaAlternarSom;
 window.siaFeedback = siaFeedback;
 window.siaBoot = siaBoot;
+window.siaRenderFab = siaRenderFab;
 window.SIA = { perguntar, autorizado: siaAutorizado, ativo: siaAtivo, nome: SIA_NOME };
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', siaBoot);
