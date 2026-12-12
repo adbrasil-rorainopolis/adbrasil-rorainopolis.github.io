@@ -6,6 +6,7 @@
 (function () {
   const LS_RD = 'sge_rd';
   const _ehDono = () => { try { return !!(window.SIA && SIA.autorizado && SIA.autorizado()); } catch (e) { return false; } };
+  window.rdDono = _ehDono;
   const rdAtivo = () => {
     try { return _ehDono() ? localStorage.getItem(LS_RD) !== '0' : true; }
     catch (e) { return true; }
@@ -87,6 +88,33 @@
       .rd-tile-ic{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:15px}
       .rd-tile>b{font-size:12px;font-weight:800}
       .rd-tile>span{font-size:9.5px;color:var(--text-muted);line-height:1.35}
+      /* ===== FIN-V2 — interior das sub-abas Financeiro/Dizimistas (piloto dono) ===== */
+      .fin-v2-mode > .space-y-3 > .flex.items-center.gap-3:first-child{display:none}
+      #fin-sub.fin-v2{animation:rdIn .35s cubic-bezier(.2,.8,.3,1)}
+      .finv2-ctx{position:sticky;z-index:30;display:flex;align-items:center;gap:11px;
+        top:calc(48px + max(12px, env(safe-area-inset-top)));
+        margin:-4px -16px 0;padding:9px 16px 11px;
+        background:color-mix(in srgb,var(--bg-main) 78%,transparent);
+        backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+        border-bottom:1px solid var(--border-color)}
+      .finv2-ctx::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;pointer-events:none;
+        background:linear-gradient(90deg,var(--fc,var(--color-primary)),transparent 70%);opacity:.55}
+      .finv2-ic{width:40px;height:40px;border-radius:14px;flex-shrink:0;display:flex;align-items:center;justify-content:center;
+        font-size:15px;color:var(--fc,var(--color-primary));
+        background:color-mix(in srgb,var(--fc,var(--color-primary)) 14%,transparent);
+        border:1px solid color-mix(in srgb,var(--fc,var(--color-primary)) 35%,transparent)}
+      .finv2-eyebrow{font-size:8px;font-weight:800;letter-spacing:.15em;text-transform:uppercase;color:var(--text-muted)}
+      .finv2-titulo{font-size:15px;font-weight:800;letter-spacing:-.01em;line-height:1.2;color:var(--text-main)}
+      .finv2-desc{font-size:9.5px;color:var(--text-muted);line-height:1.3;margin-top:1px}
+      .finv2-btn{width:34px;height:34px;border-radius:12px;border:1px solid var(--border-color);flex-shrink:0;
+        display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-size:11px;
+        background:var(--bg-card);color:var(--text-muted)}
+      .finv2-btn:active{transform:scale(.92)}
+      /* refinamentos do interior: cards mais orgânicos, tabelas e linhas vivas */
+      #fin-sub.fin-v2 [class*="rounded-2xl"][style*="var(--bg-card)"]{border-radius:20px !important}
+      #fin-sub.fin-v2 thead th{background:color-mix(in srgb,var(--bg-input) 55%,transparent)}
+      #fin-sub.fin-v2 tbody tr{transition:background .12s ease}
+      #fin-sub.fin-v2 tbody tr:active{background:var(--color-primary-light)}
     `;
     document.head.appendChild(st);
   }

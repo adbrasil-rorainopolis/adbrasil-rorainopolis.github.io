@@ -259,8 +259,9 @@ function _rdTiles(grupos, meta, permitida){
 
 window.dizMenu = function(){
   F.aba = null;
+  el('dash-conteudo')?.classList.remove('fin-v2-mode');
   el('fin-ctx')?.classList.add('hidden');
-  const sub = el('fin-sub'); if (sub) sub.innerHTML = '';
+  const sub = el('fin-sub'); if (sub) { sub.innerHTML = ''; sub.classList.remove('fin-v2'); }
   const menu = el('fin-menu'); if (!menu) return;
   const grupos = [
     { titulo: 'Irmãos e acompanhamento', icone: 'fa-users',      abas: ['rol', 'frequencia', 'analise'] },
@@ -665,8 +666,9 @@ function mapaDistRender(lancamentos){
 
 window.finMenu = function(){
   F.aba = null;
+  el('dash-conteudo')?.classList.remove('fin-v2-mode');
   el('fin-ctx')?.classList.add('hidden');
-  const sub = el('fin-sub'); if (sub) sub.innerHTML = '';
+  const sub = el('fin-sub'); if (sub) { sub.innerHTML = ''; sub.classList.remove('fin-v2'); }
   const menu = el('fin-menu'); if (!menu) return;
   const grupos = [
     { titulo: 'Fechamento de caixa', icone: 'fa-cash-register', abas: ['relatorio', 'prestacao'] },
@@ -733,7 +735,11 @@ function pbPodeVerM(){
     p.modulo === 'financeiro' && (p.aba === 'prebenda' || p.aba === '*'));
 }
 
-window.finVoltarMenu = function(){ (F.origem === 'diz' ? dizMenu() : finMenu()); };
+window.finVoltarMenu = function(){
+  el('dash-conteudo')?.classList.remove('fin-v2-mode');
+  el('fin-sub')?.classList.remove('fin-v2');
+  (F.origem === 'diz' ? dizMenu() : finMenu());
+};
 
 window.finAba = function(aba){
   const ordem = F.origem === 'diz' ? DIZ_ABAS_ORDEM : FIN_ABAS_ORDEM;
@@ -742,10 +748,23 @@ window.finAba = function(aba){
   if (aba !== 'orcamentos'){ ORC.id = null; ORC.dados = null; }
   const meta = FIN_ABAS_META[aba] || {};
   const menu = el('fin-menu'); if (menu) menu.classList.add('hidden');
+  const finV2 = !!(window.rdDono && rdDono() && window.rdAtivo && rdAtivo());
+  const dc = el('dash-conteudo'); if (dc) dc.classList.toggle('fin-v2-mode', finV2);
+  const subEl = el('fin-sub'); if (subEl) subEl.classList.toggle('fin-v2', finV2);
   const ctx = el('fin-ctx');
   if (ctx){
     ctx.classList.remove('hidden');
-    ctx.innerHTML = `
+    ctx.innerHTML = finV2 ? `
+      <div class="finv2-ctx" style="--fc:${meta.cor || 'var(--color-primary)'}">
+        <div class="finv2-ic"><i class="fa-solid ${meta.icone}"></i></div>
+        <div class="flex-1 min-w-0">
+          <p class="finv2-eyebrow">${F.origem === 'diz' ? 'Dizimistas' : 'Financeiro'}</p>
+          <p class="finv2-titulo">${meta.nome}</p>
+          <p class="finv2-desc">${meta.desc}</p>
+        </div>
+        <button onclick="ajudaAbrir('fin.${aba}')" title="Como usar — ajuda desta aba" class="finv2-btn" style="color:var(--color-primary)"><i class="fa-solid fa-question"></i></button>
+        <button onclick="finVoltarMenu()" class="finv2-btn" title="Voltar ao menu"><i class="fa-solid fa-arrow-left"></i></button>
+      </div>` : `
       <div class="flex items-center gap-2">
         <div class="flex-1 min-w-0">
           <p class="text-xs font-bold flex items-center gap-1.5"><i class="fa-solid ${meta.icone}" style="color:${meta.cor}"></i>${meta.nome}</p>
