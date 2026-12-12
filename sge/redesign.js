@@ -1,12 +1,13 @@
 /* ============================================================
-   REDESIGN — nova cara do Panorama e dos módulos, para todos.
-   Liga/desliga no menu de engrenagem ("Novo modo"). Persiste em
-   sge_rd. A SIA segue gateada à parte (SIA.autorizado()).
+   REDESIGN — nova cara do Panorama e dos módulos, padrão para
+   todos (sem opt-out). O toggle do menu ("Novo modo") só existe
+   para o dono da SIA: desliga o pacote inteiro (visual + SIA).
    ============================================================ */
 (function () {
   const LS_RD = 'sge_rd';
+  const _ehDono = () => { try { return !!(window.SIA && SIA.autorizado && SIA.autorizado()); } catch (e) { return false; } };
   const rdAtivo = () => {
-    try { return localStorage.getItem(LS_RD) !== '0'; }
+    try { return _ehDono() ? localStorage.getItem(LS_RD) !== '0' : true; }
     catch (e) { return true; }
   };
   window.rdAtivo = rdAtivo;
@@ -102,6 +103,7 @@
     const menu = document.getElementById('menu-engrenagem');
     if (!menu) return;
     let item = document.getElementById('rd-menu-item');
+    if (!_ehDono()) { if (item) item.style.display = 'none'; return; }
     if (!item) {
       item = document.createElement('div');
       item.id = 'rd-menu-item';
@@ -123,8 +125,8 @@
       };
     }
     const on = rdAtivo();
-    const autorizado = (() => { try { return !!(window.SIA && SIA.autorizado && SIA.autorizado()); } catch (e) { return false; } })();
-    const rotulo = autorizado ? `Novo modo (visual + ${(window.SIA && SIA.nome) || 'SIA'})` : 'Novo modo';
+    const rotulo = `Novo modo (visual + ${(window.SIA && SIA.nome) || 'SIA'})`;
+    item.style.display = '';
     item.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles text-sm" style="color:${on ? 'var(--color-primary)' : 'var(--text-muted)'}"></i>
       <span style="color:var(--text-main)">${rotulo}</span>
       <span class="ml-auto text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full"
