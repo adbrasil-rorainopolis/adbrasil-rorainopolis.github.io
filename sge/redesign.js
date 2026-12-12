@@ -117,14 +117,17 @@
       #fin-sub.fin-v2 tbody tr:active{background:var(--color-primary-light)}
       /* ===== gorrinho de Natal no logo (temporário — até a virada do ano) ===== */
       .rd-on .rd-logo-box{position:relative;overflow:visible}
-      .sge-hat{position:absolute;width:20px;height:17px;top:-8px;right:-6px;transform:rotate(26deg);
-        pointer-events:none;z-index:5;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
-      .sge-hat::before{content:'';position:absolute;inset:0 0 4px;clip-path:polygon(50% 0,100% 100%,0 100%);
-        background:linear-gradient(135deg,#f05252,#b91c1c 70%)}
-      .sge-hat::after{content:'';position:absolute;top:-3px;left:50%;width:7px;height:7px;border-radius:50%;
-        background:#fff;transform:translateX(-50%);box-shadow:inset -1px -1px 2px rgba(0,0,0,.15)}
-      .sge-hat>i{position:absolute;left:-1px;right:-1px;bottom:0;height:6px;border-radius:99px;
-        background:#fff;box-shadow:inset 0 -1px 2px rgba(0,0,0,.12)}
+      .sge-hat{position:absolute;width:23px;height:19px;top:-9px;right:-7px;transform:rotate(21deg);
+        pointer-events:none;z-index:5;filter:drop-shadow(0 1.5px 1.5px rgba(0,0,0,.3))}
+      .sge-hat::before{content:'';position:absolute;left:3px;right:3px;top:2px;bottom:4px;
+        background:linear-gradient(140deg,#ff6b5e 0%,#d32f2f 45%,#8f1010 100%);
+        border-radius:50% 50% 40% 40%/100% 100% 10% 10%}
+      .sge-hat::after{content:'';position:absolute;top:0;left:50%;width:8.5px;height:8.5px;border-radius:50%;
+        background:radial-gradient(circle at 35% 30%,#fff 30%,#ececec 70%,#cfcfcf);
+        transform:translateX(-58%);box-shadow:0 1px 2px rgba(0,0,0,.3)}
+      .sge-hat>i{position:absolute;left:0;right:0;bottom:0;height:6.5px;border-radius:99px;
+        background:linear-gradient(180deg,#fff 30%,#eaeaea 80%,#d9d9d9);
+        box-shadow:inset 0 -1px 2px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.15)}
     `;
     document.head.appendChild(st);
   }
@@ -137,13 +140,13 @@
   }
   window.rdAplicar = rdAplicar;
 
-  /* Gorrinho de Natal no logo do header — só dono, até 31/12
+  /* Gorrinho de Natal no logo do header — para todos, até 31/12
      (a data desativa sozinha, sem precisar de novo deploy). */
   const _natal = () => Date.now() < +new Date(2027, 0, 1);
   function rdNatal() {
     const box = document.querySelector('#header-login .rd-logo-box');
     if (!box) return;
-    const ok = rdDono() && rdAtivo() && _natal();
+    const ok = rdAtivo() && _natal();
     if (ok && !box.querySelector('.sge-hat')) {
       box.insertAdjacentHTML('beforeend', '<div class="sge-hat"><i></i></div>');
     } else if (!ok) {
@@ -220,7 +223,7 @@
       </div>
 
       ${D('saudacao') ? `<div class="rd-entra mb-3">
-        <p class="text-[19px] font-extrabold leading-tight">${saudacao}, ${_esc(primeiroNome)}!${(rdDono() && _natal()) ? ' 🎄' : ''}</p>
+        <p class="text-[19px] font-extrabold leading-tight">${saudacao}, ${_esc(primeiroNome)}!${_natal() ? ' 🎄' : ''}</p>
         <p class="text-[11px] font-semibold" style="color:var(--text-muted)">${dataLonga}</p>
       </div>` : ''}
 
