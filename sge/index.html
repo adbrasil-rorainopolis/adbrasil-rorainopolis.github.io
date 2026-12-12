@@ -292,53 +292,19 @@
 
 <canvas id="linhas"></canvas>
 
-<!-- ============ SPLASH — anel orbital + logo (igual desktop) ============ -->
-<div id="splash-screen" class="fixed inset-0 flex items-center justify-center z-30 transition-all" style="background: var(--bg-main);">
-  <div class="relative p-10 rounded-[2.5rem] border shadow-[0_25px_60px_-15px_rgba(217,119,6,0.12)] flex flex-col items-center justify-center" style="background: var(--bg-card); border-color: var(--border-color);">
-    <div class="relative w-56 h-56 flex items-center justify-center">
-      <svg class="absolute inset-0 w-full h-full -rotate-90" viewBox="0 0 200 200">
-        <circle cx="100" cy="100" r="92" fill="none" stroke="url(#goldGradient)" stroke-width="2.5" stroke-linecap="round" class="animate-ring-outer"/>
-        <circle cx="100" cy="100" r="82" fill="none" stroke="url(#goldGradientLight)" stroke-width="1" stroke-dasharray="3 5" class="animate-ring-inner"/>
-        <defs>
-          <linearGradient id="goldGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#92400e"/><stop offset="50%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#b45309"/>
-          </linearGradient>
-          <linearGradient id="goldGradientLight" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.6"/><stop offset="100%" stop-color="#d97706" stop-opacity="0.9"/>
-          </linearGradient>
-        </defs>
-      </svg>
-      <div class="animate-content flex flex-col items-center text-center z-10">
-        <img src="icons/logo_sge.png" alt="SGE" class="w-40 h-36 object-contain">
-      </div>
-    </div>
-    <div class="animate-text mt-5 text-center z-10">
-      <div class="flex items-center justify-center gap-2.5">
-        <span class="h-px w-8 bg-gradient-to-r from-transparent to-amber-500/60"></span>
-        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 shadow-sm"></span>
-        <span class="h-px w-8 bg-gradient-to-l from-transparent to-amber-500/60"></span>
-      </div>
-    </div>
+<!-- ============ SPLASH v2 — selo com anel de luz + barra shimmer ============ -->
+<div id="splash-screen" class="fixed inset-0 flex items-center justify-center z-30 transition-all splash-v2">
+  <div class="spv2-wrap">
+    <div class="spv2-selo"><div class="spv2-anel"></div><div class="spv2-disco"><img src="icons/logo_sge.png" alt="SGE"></div></div>
+    <div class="spv2-titulo">SGE</div>
+    <div class="spv2-sub">SISTEMA DE GEST&Atilde;O ECLESI&Aacute;STICA</div>
+    <div class="spv2-linha"></div>
+    <div class="spv2-local">ASSEMBLEIA DE DEUS &middot; RORAIN&Oacute;POLIS</div>
+    <div class="spv2-prog"><i></i></div>
   </div>
+  <div class="spv2-ver">SGE MOBILE &middot; v2.5.7</div>
 </div>
-<script>
-/* Splash v2 — nova inicialização para todos (liberada na v2.5.7).
-   Executa inline antes do primeiro paint; fallback para a clássica se falhar. */
-try {
-  document.body.classList.add('ui-dono');
-    const _sp = document.getElementById('splash-screen');
-    _sp.classList.add('splash-v2');
-    _sp.innerHTML = '<div class="spv2-wrap">'
-      + '<div class="spv2-selo"><div class="spv2-anel"></div><div class="spv2-disco"><img src="icons/logo_sge.png" alt="SGE"></div></div>'
-      + '<div class="spv2-titulo">SGE</div>'
-      + '<div class="spv2-sub">SISTEMA DE GEST&Atilde;O ECLESI&Aacute;STICA</div>'
-      + '<div class="spv2-linha"></div>'
-      + '<div class="spv2-local">ASSEMBLEIA DE DEUS &middot; RORAIN&Oacute;POLIS</div>'
-      + '<div class="spv2-prog"><i></i></div>'
-      + '</div>'
-      + '<div class="spv2-ver">SGE MOBILE &middot; v2.5.7</div>';
-} catch (e) {}
-</script>
+<script>try { document.body.classList.add('ui-dono'); } catch (e) {}</script>
 
 <!-- ============ HEADER — igual desktop (logo + título + badge + engrenagem) ============ -->
 <header id="header-login" class="w-full backdrop-blur-md border-b px-4 py-3 flex items-center justify-between z-40 shadow-sm theme-transition" style="background: var(--bg-surface); border-color: var(--border-color);">
