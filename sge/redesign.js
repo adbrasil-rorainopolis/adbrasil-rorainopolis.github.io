@@ -348,7 +348,7 @@
     { k: 'fin.relatorio',  rot: 'Envio de caixa', icone: 'fa-file-invoice-dollar', cor: '#a78bfa', mod: 'financeiro', aba: 'relatorio' },
     { k: 'fin.prestacao',  rot: 'Conferência',    icone: 'fa-clipboard-check',     cor: '#f472b6', mod: 'financeiro', aba: 'prestacao' },
     { k: 'diz.semanal',    rot: 'Lançamentos',    icone: 'fa-receipt',             cor: '#059669', mod: 'dizimistas', aba: 'semanal' },
-    { k: 'fin.despesas',   rot: 'Contas',         icone: 'fa-coins',               cor: '#14b8a6', mod: 'financeiro', aba: 'despesas' },
+    { k: 'fin.despesas',   rot: 'Contas',         icone: 'fa-coins',               cor: '#14b8a6', mod: 'financeiro', aba: 'despesas', sub: 'contas' },
     { k: 'diz.livro',      rot: 'Livro',          icone: 'fa-book-open',           cor: '#d4af37', mod: 'dizimistas', aba: 'livro' },
     { k: 'diz.mapa',       rot: 'Mapa',           icone: 'fa-map',                 cor: '#22d3ee', mod: 'dizimistas', aba: 'mapa' },
     { k: 'fin.orcamentos', rot: 'Eventos',        icone: 'fa-note-sticky',         cor: '#22d3ee', mod: 'financeiro', aba: 'orcamentos' },
@@ -361,19 +361,24 @@
     const uso = _usoAtalhos();
     const ord = RD_CANDIDATOS.slice().sort((a, b) => (uso[b.k] || 0) - (uso[a.k] || 0)).slice(0, 4);
     box.innerHTML = ord.map(a => `
-      <div class="rd-card rd-atalho p-3 text-center" onclick="rdIr('${a.mod}','${a.aba}','${a.k}')">
+      <div class="rd-card rd-atalho p-3 text-center" onclick="rdIr('${a.mod}','${a.aba}','${a.k}','${a.sub || ''}')">
         <div class="w-10 h-10 mx-auto rounded-xl flex items-center justify-center" style="background:${a.cor}22;color:${a.cor}"><i class="fa-solid ${a.icone}"></i></div>
         <p class="text-[9.5px] font-bold mt-1.5">${a.rot}</p>
       </div>`).join('');
   }
-  window.rdIr = function (mod, aba, chave) {
+  window.rdIr = function (mod, aba, chave, sub) {
     if (chave) {
       const uso = _usoAtalhos();
       uso[chave] = (uso[chave] || 0) + 1;
       try { localStorage.setItem(LS_ATA, JSON.stringify(uso)); } catch (e) {}
     }
     try { mudarVisao(mod); } catch (e) {}
-    if (aba) setTimeout(() => { try { finAba(aba); } catch (e) {} }, 280);
+    if (aba) setTimeout(() => {
+      try { finAba(aba); } catch (e) {}
+      /* sub-painel alvo (ex.: Contas do Campo → 'contas') — sem ele a tela
+         restaura o último sub acessado */
+      if (sub) setTimeout(() => { try { if (typeof dfMudarSub === 'function') dfMudarSub(sub); } catch (e) {} }, 150);
+    }, 280);
   };
 
   async function rdCarregarAlertas(token) {
@@ -394,15 +399,23 @@
       ]);
       const rels = rc?.relatorios || rc?.dados || [];
       const congs = (cg?.dados || []).filter(c => c.ativo !== 0 && c.ativo !== false);
+      /* progresso da SEMANA atual (o envio de caixa e semanal — medir o mes
+         inteiro mostrava "pendente" permanente, ruído sem informação) */
+      const semAtual = `${Math.min(5, Math.ceil(hoje.getDate() / 7))}ª Semana`;
       const enviaram = new Set(rels
-        .filter(r => String(r.ano) === anoAtual && String(r.mes || '').toLowerCase() === mesAtual.toLowerCase())
+        .filter(r => String(r.ano) === anoAtual && String(r.mes || '').toLowerCase() === mesAtual.toLowerCase()
+          && String(r.semana || '') === semAtual)
         .map(r => String(r.congregacao || '').trim().toLowerCase()));
-      const faltam = congs.filter(c => !enviaram.has(String(c.nome || '').trim().toLowerCase()));
+      const total = congs.length;
       const html = [];
-      if (ehAdmin && faltam.length && congs.length) {
-        html.push(`<div class="rd-alerta" style="background:rgba(217,119,6,.08);border:1px solid rgba(217,119,6,.25)" onclick="rdIr('financeiro','prestacao')">
+      /* card só aparece com progresso parcial — 0 envios é início de semana
+         (normal), 100% é semana completa: ambos sem alerta */
+      if (ehAdmin && total && enviaram.size > 0 && enviaram.size < total) {
+        const nomes = congs.map(c => String(c.nome || '').trim())
+          .filter(n => !enviaram.has(n.toLowerCase()));
+        html.push(`<div class="rd-alerta" style="background:rgba(217,119,6,.08);border:1px solid rgba(217,119,6,.25)" onclick="rdIr('financeiro','relatorio')">
           <i class="fa-solid fa-file-import text-[11px]" style="color:var(--color-primary)"></i>
-          <p class="text-[11px] font-semibold flex-1"><b>${faltam.length} congregação${faltam.length > 1 ? 'ões' : ''}</b> ainda não enviou relatório de ${_mesNome(hoje.getMonth()).toLowerCase()} — ${faltam.slice(0, 3).map(c => _esc(c.nome)).join(', ')}${faltam.length > 3 ? '…' : ''}</p>
+          <p class="text-[11px] font-semibold flex-1"><b>${enviaram.size} de ${total} congregações</b> enviaram a ${semAtual.toLowerCase()} — faltam ${total - enviaram.size}: ${_esc(nomes.slice(0, 3).join(', '))}${nomes.length > 3 ? '…' : ''}</p>
           <i class="fa-solid fa-chevron-right text-[9px]" style="color:var(--text-subtle)"></i>
         </div>`);
       }
@@ -415,7 +428,7 @@
       if (dono && contas.length) {
         const c = contas[0], venc = c._v < hoje;
         const diaBr = String(c._v.getDate()).padStart(2, '0') + '/' + String(c._v.getMonth() + 1).padStart(2, '0');
-        html.push(`<div class="rd-alerta" style="background:${venc ? 'rgba(220,38,38,.08)' : 'rgba(20,184,166,.08)'};border:1px solid ${venc ? 'rgba(220,38,38,.28)' : 'rgba(20,184,166,.28)'}" onclick="rdIr('financeiro','despesas')">
+        html.push(`<div class="rd-alerta" style="background:${venc ? 'rgba(220,38,38,.08)' : 'rgba(20,184,166,.08)'};border:1px solid ${venc ? 'rgba(220,38,38,.28)' : 'rgba(20,184,166,.28)'}" onclick="rdIr('financeiro','despesas',null,'contas')">
           <i class="fa-solid fa-file-invoice text-[11px]" style="color:${venc ? 'var(--color-danger)' : '#14b8a6'}"></i>
           <p class="text-[11px] font-semibold flex-1"><b>${_esc(c.descricao || 'Conta')}</b> ${venc ? 'venceu dia' : 'vence dia'} ${diaBr}${contas.length > 1 ? ` · +${contas.length - 1} conta${contas.length > 2 ? 's' : ''} próxima${contas.length > 2 ? 's' : ''}` : ''}</p>
           <i class="fa-solid fa-chevron-right text-[9px]" style="color:var(--text-subtle)"></i>
