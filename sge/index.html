@@ -225,6 +225,15 @@
   @keyframes spv2Sobe { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
   @keyframes spv2Prog { 0% { transform: translateX(-110%); } 100% { transform: translateX(320%); } }
 
+  /* ===== Unlock v2 — mesma linguagem da splash nova (gate via body.ui-dono) ===== */
+  .ui-dono #unlock-screen { background: radial-gradient(120% 80% at 50% -10%, var(--color-primary-light) 0%, transparent 55%), var(--bg-main); }
+  .ui-dono #unlock-screen .w-20.h-20 { position: relative; background: var(--bg-card) !important; border-radius: 50% !important; }
+  .ui-dono #unlock-screen .w-20.h-20::before { content: ''; position: absolute; inset: -5px; border-radius: 50%;
+    background: conic-gradient(from 0deg, transparent 0 62%, var(--color-primary) 84%, transparent 100%);
+    animation: spv2Giro 2.4s linear infinite;
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); }
+
   #login-screen { transition: all 1.2s cubic-bezier(0.16, 1, 0.3, 1); transform-origin: center center; }
   .login-hidden { transform: scale(0.7) rotate(-8deg); opacity: 0; pointer-events: none; filter: blur(8px); }
   .login-visible { transform: scale(1) rotate(0deg); opacity: 1; pointer-events: auto; filter: blur(0px); }
@@ -322,6 +331,7 @@ try {
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
   if (/carlos\s*daniel/.test(_sn) || localStorage.getItem('sge_dono') === '1') {
+    document.body.classList.add('ui-dono');
     const _sp = document.getElementById('splash-screen');
     _sp.classList.add('splash-v2');
     _sp.innerHTML = '<div class="spv2-wrap">'
@@ -2569,7 +2579,17 @@ function iniciarSequencia(){
   if (!sessao()?.token && bioSessao()?.token && bioCred()?.id) {
     // biometria registrada: mostra a tela de desbloqueio no layout do app —
     // o prompt nativo do aparelho só abre ao tocar em "Desbloquear"
-    $('splash-screen').remove();
+    const _sp0 = $('splash-screen');
+    if (_sp0 && _sp0.classList.contains('splash-v2')) {
+      // dono: a splash nova respira um instante antes de ceder à tela de desbloqueio
+      setTimeout(() => {
+        _sp0.classList.add('splash-exit');
+        setTimeout(() => _sp0.remove(), 900);
+        $('unlock-screen').style.display = 'flex';
+      }, 1500);
+      return;
+    }
+    _sp0?.remove();
     $('unlock-screen').style.display = 'flex';
     return;
   }
