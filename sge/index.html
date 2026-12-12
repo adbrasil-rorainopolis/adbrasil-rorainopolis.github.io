@@ -201,6 +201,27 @@
   #splash-screen { transition: all 1.2s cubic-bezier(0.77, 0, 0.175, 1); transform-origin: center center; }
   .splash-exit { transform: scale(2.2) rotate(12deg); opacity: 0; pointer-events: none; filter: blur(10px); }
 
+  /* ===== Splash v2 — nova inicialização (gate: sessão biométrica do dono) ===== */
+  .splash-v2 { background: radial-gradient(120% 90% at 50% 0%, #1b2b52 0%, #0d1526 55%, #070d1a 100%) !important; }
+  .splash-v2 .spv2-wrap { display: flex; flex-direction: column; align-items: center; }
+  .splash-v2 .spv2-selo { position: relative; width: 148px; height: 148px; animation: spv2In .9s cubic-bezier(.16,1,.3,1) both; }
+  .splash-v2 .spv2-anel { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0 62%, #f5c24d 84%, transparent 100%); animation: spv2Giro 2.4s linear infinite;
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px)); }
+  .splash-v2 .spv2-disco { position: absolute; inset: 11px; border-radius: 50%; background: linear-gradient(160deg, #16233f, #0b1322); border: 1px solid rgba(245,194,77,.28); display: flex; align-items: center; justify-content: center; box-shadow: 0 18px 42px -12px rgba(0,0,0,.65), inset 0 0 30px rgba(245,194,77,.07); }
+  .splash-v2 .spv2-disco img { width: 84px; height: 76px; object-fit: contain; filter: drop-shadow(0 6px 14px rgba(0,0,0,.45)); }
+  .splash-v2 .spv2-titulo { margin-top: 26px; font-family: 'Cinzel', serif; font-size: 34px; font-weight: 800; letter-spacing: .35em; text-indent: .35em; color: #f5f2ea; animation: spv2Sobe .8s .35s cubic-bezier(.16,1,.3,1) both; }
+  .splash-v2 .spv2-sub { margin-top: 7px; font-size: 8.5px; font-weight: 700; letter-spacing: .4em; text-indent: .4em; color: #f5c24d; animation: spv2Sobe .8s .5s cubic-bezier(.16,1,.3,1) both; }
+  .splash-v2 .spv2-linha { margin-top: 16px; width: 56px; height: 1px; background: linear-gradient(90deg, transparent, rgba(245,194,77,.7), transparent); animation: spv2Sobe .8s .62s both; }
+  .splash-v2 .spv2-local { margin-top: 12px; font-size: 8px; font-weight: 600; letter-spacing: .3em; text-indent: .3em; color: rgba(245,242,234,.45); animation: spv2Sobe .8s .72s both; }
+  .splash-v2 .spv2-prog { margin-top: 30px; width: 120px; height: 3px; border-radius: 99px; background: rgba(245,194,77,.12); overflow: hidden; animation: spv2Sobe .8s .8s both; }
+  .splash-v2 .spv2-prog i { display: block; height: 100%; width: 40%; border-radius: 99px; background: linear-gradient(90deg, #b45309, #f5c24d); animation: spv2Prog 1.3s ease-in-out infinite; }
+  .splash-v2 .spv2-ver { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; font-size: 9px; font-weight: 600; letter-spacing: .18em; color: rgba(245,242,234,.3); }
+  @keyframes spv2Giro { to { transform: rotate(360deg); } }
+  @keyframes spv2In { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
+  @keyframes spv2Sobe { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes spv2Prog { 0% { transform: translateX(-110%); } 100% { transform: translateX(320%); } }
+
   #login-screen { transition: all 1.2s cubic-bezier(0.16, 1, 0.3, 1); transform-origin: center center; }
   .login-hidden { transform: scale(0.7) rotate(-8deg); opacity: 0; pointer-events: none; filter: blur(8px); }
   .login-visible { transform: scale(1) rotate(0deg); opacity: 1; pointer-events: auto; filter: blur(0px); }
@@ -288,6 +309,29 @@
     </div>
   </div>
 </div>
+<script>
+/* Splash v2 — visual novo só para o dono da SIA. Identifica pela sessão
+   biométrica persistida (sessao() é sessionStorage e não existe no boot).
+   Executa inline antes do primeiro paint — demais usuários veem a clássica. */
+try {
+  const _sn = String(JSON.parse(localStorage.getItem('sge_bio_session') || 'null')?.usuario?.nome || '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  if (/carlos\s*daniel/.test(_sn)) {
+    const _sp = document.getElementById('splash-screen');
+    _sp.classList.add('splash-v2');
+    _sp.innerHTML = '<div class="spv2-wrap">'
+      + '<div class="spv2-selo"><div class="spv2-anel"></div><div class="spv2-disco"><img src="icons/logo_sge.png" alt="SGE"></div></div>'
+      + '<div class="spv2-titulo">SGE</div>'
+      + '<div class="spv2-sub">SISTEMA DE GEST&Atilde;O ECLESI&Aacute;STICA</div>'
+      + '<div class="spv2-linha"></div>'
+      + '<div class="spv2-local">ASSEMBLEIA DE DEUS &middot; RORAIN&Oacute;POLIS</div>'
+      + '<div class="spv2-prog"><i></i></div>'
+      + '</div>'
+      + '<div class="spv2-ver">SGE MOBILE &middot; v2.5.6</div>';
+  }
+} catch (e) {}
+</script>
 
 <!-- ============ HEADER — igual desktop (logo + título + badge + engrenagem) ============ -->
 <header id="header-login" class="w-full backdrop-blur-md border-b px-4 py-3 flex items-center justify-between z-40 shadow-sm theme-transition" style="background: var(--bg-surface); border-color: var(--border-color);">
@@ -2641,7 +2685,7 @@ function sgePickerFechar(){
   _sgePickerSel = null;
 }
 function sgePickerFiltrar(q){
-  const k = String(q || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const k = String(q || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   document.querySelectorAll('#sgep-lista [data-pk-item]').forEach(it => {
     it.style.display = (!k || (it.dataset.pkItem || '').includes(k)) ? '' : 'none';
   });
@@ -2674,7 +2718,7 @@ function sgePickerAbrir(sel, titulo){
     vistos[o.value + '|' + txt] = 1; total++;
     const sel = o.selected;
     const i = todasOpts.indexOf(o);
-    return `<button type="button" data-pk-item="${String(txt).normalize('NFKD').replace(/[̀-ͯ]/g,'').toLowerCase()}" onclick="sgePickerEscolher(${i})"
+    return `<button type="button" data-pk-item="${String(txt).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}" onclick="sgePickerEscolher(${i})"
       class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs font-semibold cursor-pointer"
       style="color:${sel || destaque ? 'var(--color-primary)' : 'var(--text-main)'};background:${sel ? 'var(--color-primary-light)' : 'transparent'}">
       ${destaque ? '<i class="fa-solid fa-border-all text-[10px] shrink-0" style="color:var(--color-primary)"></i>' : ''}

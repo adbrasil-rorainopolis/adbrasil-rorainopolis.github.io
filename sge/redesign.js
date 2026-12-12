@@ -379,13 +379,18 @@
   async function rdCarregarAlertas(token) {
     const box = document.getElementById('rd-alertas');
     if (!box) return;
+    /* gates: congregações pendentes só para administradores;
+       contas a pagar só para o dono (escopo fechado por ora) */
+    const ehAdmin = (() => { try { return typeof sgeEhAdmin === 'function' && sgeEhAdmin(); } catch (e) { return false; } })();
+    const dono = (() => { try { return !!(window.SIA && SIA.autorizado && SIA.autorizado()); } catch (e) { return false; } })();
+    if (!ehAdmin && !dono) { box.innerHTML = ''; return; }
     try {
       const hoje = new Date();
       const mesAtual = _mesNome(hoje.getMonth()), anoAtual = String(hoje.getFullYear());
       const [rc, cg, df] = await Promise.all([
-        api('listar_relatorios_caixa', null, token).catch(() => null),
-        api('listar_congregacoes', null, token).catch(() => null),
-        api('listar_despesas_fixas', { ano: anoAtual, mes: mesAtual }, token).catch(() => null),
+        ehAdmin ? api('listar_relatorios_caixa', null, token).catch(() => null) : Promise.resolve(null),
+        ehAdmin ? api('listar_congregacoes', null, token).catch(() => null) : Promise.resolve(null),
+        dono ? api('listar_despesas_fixas', { ano: anoAtual, mes: mesAtual }, token).catch(() => null) : Promise.resolve(null),
       ]);
       const rels = rc?.relatorios || rc?.dados || [];
       const congs = (cg?.dados || []).filter(c => c.ativo !== 0 && c.ativo !== false);
@@ -394,7 +399,7 @@
         .map(r => String(r.congregacao || '').trim().toLowerCase()));
       const faltam = congs.filter(c => !enviaram.has(String(c.nome || '').trim().toLowerCase()));
       const html = [];
-      if (faltam.length && congs.length) {
+      if (ehAdmin && faltam.length && congs.length) {
         html.push(`<div class="rd-alerta" style="background:rgba(217,119,6,.08);border:1px solid rgba(217,119,6,.25)" onclick="rdIr('financeiro','prestacao')">
           <i class="fa-solid fa-file-import text-[11px]" style="color:var(--color-primary)"></i>
           <p class="text-[11px] font-semibold flex-1"><b>${faltam.length} congregação${faltam.length > 1 ? 'ões' : ''}</b> ainda não enviou relatório de ${_mesNome(hoje.getMonth()).toLowerCase()} — ${faltam.slice(0, 3).map(c => _esc(c.nome)).join(', ')}${faltam.length > 3 ? '…' : ''}</p>
@@ -407,7 +412,7 @@
         .map(d => ({ ...d, _v: new Date(String(d.vencimento).slice(0, 10) + 'T00:00:00') }))
         .filter(d => !isNaN(d._v) && d._v <= new Date(hoje.getTime() + 7 * 864e5))
         .sort((a, b) => a._v - b._v);
-      if (contas.length) {
+      if (dono && contas.length) {
         const c = contas[0], venc = c._v < hoje;
         const diaBr = String(c._v.getDate()).padStart(2, '0') + '/' + String(c._v.getMonth() + 1).padStart(2, '0');
         html.push(`<div class="rd-alerta" style="background:${venc ? 'rgba(220,38,38,.08)' : 'rgba(20,184,166,.08)'};border:1px solid ${venc ? 'rgba(220,38,38,.28)' : 'rgba(20,184,166,.28)'}" onclick="rdIr('financeiro','despesas')">
