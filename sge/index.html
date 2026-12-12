@@ -322,16 +322,10 @@
   </div>
 </div>
 <script>
-/* Splash v2 — visual novo só para o dono da SIA. Identifica pela sessão
-   biométrica persistida ou pela flag sge_dono (gravada pelo redesign após
-   login do autorizado). sessao() é sessionStorage e não existe no boot.
-   Executa inline antes do primeiro paint — demais usuários veem a clássica. */
+/* Splash v2 — nova inicialização para todos (liberada na v2.5.7).
+   Executa inline antes do primeiro paint; fallback para a clássica se falhar. */
 try {
-  const _sn = String(JSON.parse(localStorage.getItem('sge_bio_session') || 'null')?.usuario?.nome || '')
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-
-  if (/carlos\s*daniel/.test(_sn) || localStorage.getItem('sge_dono') === '1') {
-    document.body.classList.add('ui-dono');
+  document.body.classList.add('ui-dono');
     const _sp = document.getElementById('splash-screen');
     _sp.classList.add('splash-v2');
     _sp.innerHTML = '<div class="spv2-wrap">'
@@ -342,8 +336,7 @@ try {
       + '<div class="spv2-local">ASSEMBLEIA DE DEUS &middot; RORAIN&Oacute;POLIS</div>'
       + '<div class="spv2-prog"><i></i></div>'
       + '</div>'
-      + '<div class="spv2-ver">SGE MOBILE &middot; v2.5.6</div>';
-  }
+      + '<div class="spv2-ver">SGE MOBILE &middot; v2.5.7</div>';
 } catch (e) {}
 </script>
 
@@ -972,7 +965,7 @@ const MODULOS = {
 const NOMES_TEMA = { 'sacro-claro':'Dourado', 'dark-operacional':'Noturno', 'verde-oliva':'Oliva', 'azul-real':'Marinho', 'solar-dourado':'Solar', 'vinho-rosa':'Vinho', 'ametista':'Ametista', 'terracota':'Terracota', 'oceano-claro':'Oceano' };
 
 const $ = id => document.getElementById(id);
-const SGE_VERSAO = '2.5.6';
+const SGE_VERSAO = '2.5.7';
 const brl = v => (v ?? 0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
 
 async function api(action, payload, token){

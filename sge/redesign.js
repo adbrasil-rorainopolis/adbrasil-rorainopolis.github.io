@@ -94,15 +94,6 @@
     const on = rdAtivo();
     if (on) _rdCss();
     document.body.classList.toggle('rd-on', on);
-    /* flag persistida do dono — alimenta o gate da splash v2 no boot
-       (só sincroniza quando há sessão: deslogado não mexe na flag) */
-    try {
-      if (typeof sessao === 'function' && sessao()?.token) {
-        const dono = !!(window.SIA && SIA.autorizado && SIA.autorizado());
-        if (dono) localStorage.setItem('sge_dono', '1');
-        else localStorage.removeItem('sge_dono');
-      }
-    } catch (e) {}
   }
   window.rdAplicar = rdAplicar;
 
