@@ -2064,24 +2064,9 @@ function ptrIndicar(dy){
   txt.style.color = pronto ? 'var(--color-primary)' : 'var(--text-muted)';
 }
 
-/* Recarga: a tela atual esmaece (saida), a logo aparece, e o app volta atualizado.
-   Overlay leve — sem particulas/animacoes pesadas — pra nao engasgar o aparelho. */
-function sgeRecarregarComSplash(){
-  if (document.getElementById('ptr-splash')) { location.reload(); return; }
-  const s = document.createElement('div');
-  s.id = 'ptr-splash';
-  s.style.cssText = 'position:fixed;inset:0;z-index:200;background:linear-gradient(180deg,#ffffff 0%,#fdf8ec 45%,#f6e3bd 82%,#ecc98a 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;transition:opacity .5s ease;';
-  s.innerHTML =
-    '<img class="ptr-logo" src="icons/logo_sge.png" style="width:9.5rem;height:8.6rem;object-fit:contain;opacity:0;transform:scale(.85);transition:opacity .45s ease .1s,transform .45s ease .1s" alt="">' +
-    '<div class="splash-dots" style="margin-top:1.4rem"><i></i><i></i><i></i></div>';
-  document.body.appendChild(s);
-  requestAnimationFrame(() => {
-    s.style.opacity = '1';
-    const l = s.querySelector('.ptr-logo');
-    if (l) { l.style.opacity = '1'; l.style.transform = 'scale(1)'; }
-  });
-  setTimeout(() => location.reload(), 1050);
-}
+/* Recarga direta — a splash v2 do boot ja cobre a transicao; sem overlay
+   intermediario (removido na v2.5.7b). */
+function sgeRecarregarComSplash(){ location.reload(); }
 
 window.addEventListener('touchstart', (e) => {
   if (window.scrollY > 2 || e.touches.length !== 1) { _ptr = null; return; }
