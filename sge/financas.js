@@ -3172,6 +3172,10 @@ function _rcmAplicarBloqueioBaixa(){
   wrap.style.pointerEvents = fechada ? 'none' : '';
   wrap.style.userSelect = fechada ? 'none' : '';
   bloq.style.opacity = fechada ? '1' : '0';
+  /* opacity:0 não tira o cartão do hit-test — sem isso ele fica invisível
+     por cima do form e engole toques (campos "só clicam numa faixa"). */
+  const card = bloq.firstElementChild;
+  if (card) card.style.pointerEvents = fechada ? 'auto' : 'none';
   if (!fechada) return;
   const admin = typeof sgeEhAdmin === 'function' && sgeEhAdmin();
   const prox = rcmProximaSemanaAberta(p.ano, p.mes, sem);
