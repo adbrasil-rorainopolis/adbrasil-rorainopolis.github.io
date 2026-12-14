@@ -115,6 +115,35 @@
       #fin-sub.fin-v2 thead th{background:color-mix(in srgb,var(--bg-input) 55%,transparent)}
       #fin-sub.fin-v2 tbody tr{transition:background .12s ease}
       #fin-sub.fin-v2 tbody tr:active{background:var(--color-primary-light)}
+      /* ===== V2 MÓDULOS (piloto dono) — reskin profundo do interior =====
+         escopo: #dash-conteudo.rdv2-mode, aplicado só quando o hero v2 assume */
+      /* campos pill: mais arredondados, fundo suave, transição viva */
+      .rdv2-mode input:not([type=checkbox]):not([type=radio]):not([type=range]),
+      .rdv2-mode select,.rdv2-mode textarea{
+        border-radius:14px !important;
+        background:color-mix(in srgb,var(--bg-input) 80%,transparent) !important;
+        transition:border-color .15s ease,box-shadow .15s ease,background .15s ease}
+      .rdv2-mode input:not([type=checkbox]):not([type=radio]):focus,
+      .rdv2-mode select:focus,.rdv2-mode textarea:focus{
+        background:var(--bg-input) !important}
+      /* cards orgânicos com sombra de profundidade */
+      .rdv2-mode [class*="rounded-2xl"][style*="var(--bg-card)"]{
+        border-radius:20px !important;
+        box-shadow:0 1px 2px rgba(15,23,42,.04),0 12px 30px -18px var(--card-glow,rgba(0,0,0,.22))}
+      /* nav de abas em pill moderna */
+      .rdv2-mode .gestao-nav,.rdv2-mode .mis-nav,.rdv2-mode .acessos-nav,.rdv2-mode .cont-sub{
+        border-radius:14px !important;padding-top:9px !important;padding-bottom:9px !important;
+        transition:transform .12s ease,background .15s ease,border-color .15s ease}
+      .rdv2-mode .gestao-nav:active,.rdv2-mode .mis-nav:active,.rdv2-mode .acessos-nav:active{transform:scale(.96)}
+      /* tabelas do interior: cabeçalho suave + linha viva ao toque */
+      .rdv2-mode thead th{background:color-mix(in srgb,var(--bg-input) 55%,transparent)}
+      .rdv2-mode tbody tr{transition:background .12s ease}
+      .rdv2-mode tbody tr:active{background:var(--color-primary-light)}
+      /* entrada animada do corpo dos módulos */
+      .rdv2-mode #gestao-corpo,.rdv2-mode #missoes-corpo,.rdv2-mode #com-feed,
+      .rdv2-mode #espm-corpo,.rdv2-mode #cont-corpo{animation:rdIn .35s cubic-bezier(.2,.8,.3,1)}
+      /* hero v2 genérico: reuse das classes finv2-*, só animação extra */
+      .rdv2-hero{animation:rdIn .3s cubic-bezier(.2,.8,.3,1)}
     `;
     document.head.appendChild(st);
   }
@@ -468,8 +497,102 @@
     } catch (e) { box.innerHTML = ''; }
   }
 
+  /* ============================================================
+     V2 MÓDULOS (piloto dono) — hero sticky + reskin profundo nas
+     telas internas de Gestão, Missões, Secretaria, Comunidade,
+     Acessos, Contábil e Portal do Membro. Só roda para o dono da
+     SIA com o redesign ligado; demais usuários ficam no clássico.
+     Estratégia: wrap das funções de render + transformação do
+     header genérico em hero (extrai título/descrição e preserva
+     os botões de ação originais).
+     ============================================================ */
+  const _v2on = () => { try { return rdAtivo() && _ehDono(); } catch (e) { return false; } };
+
+  const V2_META = {
+    gestao:     { cor: '#f59e0b',             icone: 'fa-chart-pie',   eyebrow: 'Gestão Unificada' },
+    missoes:    { cor: '#fb923c',             icone: 'fa-globe',       eyebrow: 'Missões' },
+    secretaria: { cor: '#f472b6',             icone: 'fa-dove',        eyebrow: 'Secretaria & Espiritual' },
+    comunidade: { cor: 'var(--color-primary)', icone: 'fa-users',      eyebrow: 'Comunidade' },
+    acessos:    { cor: '#f43f5e',             icone: 'fa-user-shield', eyebrow: 'Acessos e permissões' },
+    membro:     { cor: '#6366f1',             icone: 'fa-user',        eyebrow: 'Portal do Membro' },
+    contabil:   { cor: '#818cf8',             icone: 'fa-scale-balanced', eyebrow: 'Módulo Contábil' },
+  };
+
+  /* transforma o header genérico do módulo em hero sticky v2 */
+  function _v2heroizar(meta) {
+    if (!_v2on()) return;
+    const dc = document.getElementById('dash-conteudo');
+    if (!dc) return;
+    if (dc.querySelector('.rdv2-hero')) { dc.classList.add('rdv2-mode'); return; }
+    const hdr = dc.querySelector('.flex.items-center.gap-3');
+    if (!hdr || !hdr.querySelector('h2')) { if (_v2on()) dc.classList.add('rdv2-mode'); return; }
+    const h2 = hdr.querySelector('h2');
+    const holder = h2.closest('div');
+    const titulo = (h2.textContent || '').trim();
+    const p = holder ? holder.querySelector('p') : null;
+    const desc = p ? (p.textContent || '').trim() : '';
+    /* ações originais (ajuda, voltar, selos) — filhos após o bloco do título */
+    const kids = [...hdr.children];
+    const extras = kids.slice(kids.indexOf(holder) + 1);
+    const hero = document.createElement('div');
+    hero.className = 'finv2-ctx rdv2-hero';
+    hero.style.setProperty('--fc', meta.cor);
+    hero.innerHTML = `
+      <div class="finv2-ic"><i class="fa-solid ${meta.icone}"></i></div>
+      <div class="flex-1 min-w-0">
+        <p class="finv2-eyebrow">${meta.eyebrow}</p>
+        <p class="finv2-titulo">${titulo}</p>
+        ${desc ? `<p class="finv2-desc">${desc}</p>` : ''}
+      </div>`;
+    extras.forEach(x => { if (x.tagName === 'BUTTON' || x.querySelector('button,span')) hero.appendChild(x.cloneNode(true)); });
+    hdr.replaceWith(hero);
+    dc.classList.add('rdv2-mode');
+  }
+
+  /* envolve uma função de render: aplica hero+reskin após rodar */
+  function _v2wrap(nome, meta) {
+    const orig = window[nome];
+    if (typeof orig !== 'function' || orig._v2) return;
+    const w = function (...args) {
+      const r = orig.apply(this, args);
+      const aplicar = () => { try { _v2heroizar(meta); } catch (e) {} };
+      try { aplicar(); } catch (e) {}
+      if (r && typeof r.then === 'function') r.then(aplicar, aplicar);
+      return r;
+    };
+    w._v2 = 1;
+    window[nome] = w;
+  }
+
+  function _v2Instalar() {
+    _v2wrap('renderGestao', V2_META.gestao);
+    _v2wrap('renderMissoes', V2_META.missoes);
+    _v2wrap('renderSecretaria', V2_META.secretaria);
+    _v2wrap('renderComunidade', V2_META.comunidade);
+    _v2wrap('renderAcessos', V2_META.acessos);
+    _v2wrap('renderContabil', V2_META.contabil);
+    _v2wrap('renderMembroInicio', V2_META.membro);
+    _v2wrap('renderMembroCongregacao', V2_META.membro);
+    _v2wrap('renderMembroComunidade', V2_META.membro);
+    _v2wrap('renderMembroEstudos', V2_META.membro);
+    _v2wrap('renderMembroFinanceiro', V2_META.membro);
+    /* limpa o reskin ao trocar de visão — o próximo render decide se reaplica */
+    const mv = window.mudarVisao;
+    if (typeof mv === 'function' && !mv._v2) {
+      const w = function (...args) {
+        const dc = document.getElementById('dash-conteudo');
+        if (dc) dc.classList.remove('rdv2-mode');
+        return mv.apply(this, args);
+      };
+      w._v2 = 1;
+      window.mudarVisao = w;
+    }
+  }
+
   /* ---------- boot ---------- */
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { rdAplicar(); rdRenderMenuItem(); });
-  else { rdAplicar(); rdRenderMenuItem(); }
+  /* _v2Instalar no boot: mudarVisao e cia. são definidas em script
+     inline do index.html, que executa DEPOIS deste arquivo */
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { rdAplicar(); rdRenderMenuItem(); _v2Instalar(); });
+  else { rdAplicar(); rdRenderMenuItem(); _v2Instalar(); }
   setInterval(() => { rdAplicar(); rdRenderMenuItem(); }, 4000);
 })();
