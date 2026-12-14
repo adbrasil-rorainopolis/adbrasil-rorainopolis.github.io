@@ -1820,23 +1820,20 @@ function graficosMensal(res){
   const ctxE = el('mm-graf-evo')?.getContext('2d');
   if (ctxE){
     const serie = res.serie_anual || [], labels = serie.map(p => p.mes.slice(0, 3));
-    const ent = serie.map(p => p.entradas), desp = serie.map(p => p.despesas);
-    const labelsP = [...labels], entP = serie.map(() => null), despP = serie.map(() => null);
+    const ent = serie.map(p => p.entradas);
+    const labelsP = [...labels], entP = serie.map(() => null);
     if (proj.proximo_mes_entradas !== undefined && serie.length){
       labelsP.push((proj.proximo_mes_rotulo || 'Próx.').slice(0, 3));
       if (proj.mes_em_andamento && proj.fechamento_entradas !== undefined){
-        entP[serie.length - 1] = proj.fechamento_entradas; despP[serie.length - 1] = proj.fechamento_despesas;
-        if (serie.length >= 2){ entP[serie.length - 2] = serie.at(-2).entradas; despP[serie.length - 2] = serie.at(-2).despesas; }
-      } else { entP[serie.length - 1] = serie.at(-1).entradas; despP[serie.length - 1] = serie.at(-1).despesas; }
-      entP.push(proj.proximo_mes_entradas); despP.push(proj.proximo_mes_despesas);
+        entP[serie.length - 1] = proj.fechamento_entradas;
+        if (serie.length >= 2){ entP[serie.length - 2] = serie.at(-2).entradas; }
+      } else { entP[serie.length - 1] = serie.at(-1).entradas; }
+      entP.push(proj.proximo_mes_entradas);
     }
     if (G.grafME) G.grafME.destroy();
-    const ehAdmE = typeof sgeEhAdmin === 'function' && sgeEhAdmin();
     G.grafME = new Chart(ctxE, { type: 'line', data: { labels: labelsP, datasets: [
       { label: 'Entradas', data: ent, borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,.12)', tension: .3, fill: true, pointRadius: 3 },
-      ...(ehAdmE ? [{ label: 'Despesas', data: desp, borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,.08)', tension: .3, fill: true, pointRadius: 3 }] : []),
-      { label: 'Projeção entradas', data: entP, borderColor: '#8b5cf6', borderDash: [6, 4], borderWidth: 2, pointRadius: 4, pointStyle: 'rectRot', fill: false },
-      ...(ehAdmE ? [{ label: 'Projeção despesas', data: despP, borderColor: '#f59e0b', borderDash: [6, 4], borderWidth: 2, pointRadius: 4, pointStyle: 'rectRot', fill: false }] : []) ] },
+      { label: 'Projeção entradas', data: entP, borderColor: '#8b5cf6', borderDash: [6, 4], borderWidth: 2, pointRadius: 4, pointStyle: 'rectRot', fill: false } ] },
       options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, usePointStyle: true } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${moeda(c.raw)}` } } }, scales: { y: { beginAtZero: true, ticks: { callback: v => Number(v).toLocaleString('pt-BR', { notation: 'compact' }) } } } } });
   }
 }
