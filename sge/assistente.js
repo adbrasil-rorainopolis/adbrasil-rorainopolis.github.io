@@ -1197,7 +1197,12 @@ async function interpretar(texto) {
       intencao.tk_sub = /semana/.test(t) ? 'semana' : 'pessoa';
     } else if (/\bdizim\w*\s+(vs\.?|versus|contra|x)\s+ofert\w*\b|\bofert\w*\s+(vs\.?|versus|contra)\s+dizim\w*\b|\bproporcao\s+(de|entre|dos)\s+(dizimo|oferta)\b|\bquanto\s+(veio|foi|entrou)\s+de\s+dizim\w*\s+(e|x|vs)\s+ofert\w*\b|\bdizim\w*\s+e\s+ofert\w*\s+(juntos|separados|comparado)\b/.test(t)) {
       intencao.tipo = 'proporcao';
-    } else if (/\b(detalh\w*|quebr\w*|composicao|divisao|de\s+onde\s+(veio|vem|vieram))\s+(d[aeo]s?\s+)?(entradas?|receitas?|arrecada\w+)\b/.test(t) ||
+    } else if (/\b(convencional|convencao)\b/.test(t) && /\b(entradas?|saidas?|repasses?|lancamentos?|list\w+|mostr\w+|detalh\w+|discrimin\w+|quais|o que (entra|sai))\b/.test(t)) {
+      /* 'lista as entradas da prestação convencional', 'o que entra na convencional'
+         → a discriminação de entradas (ou saídas) que compõe o documento. */
+      intencao.tipo = (/\bsaidas?\b|\brepasses?\b/.test(t) && !/\bentradas?\b/.test(t)) ? 'detalhe_saidas' : 'detalhe_entradas';
+      intencao.conta = null; if (intencao.metrica === 'conta_livre') intencao.metrica = null;
+    } else if (/\b(detalh\w*|quebr\w*|composicao|divisao|de\s+onde\s+(veio|vem|vieram)|list\w+|listagem|mostr\w+|quais)\s+(d[aeo]s?\s+)?(entradas?|receitas?|arrecada\w+)\b/.test(t) ||
                /\bentradas?\s+(detalhadas|por tipo|por categoria|especificadas|discriminadas)\b/.test(t)) {
       intencao.tipo = 'detalhe_entradas';
     /* ---------- bloco 5: cultos e repasses ---------- */
