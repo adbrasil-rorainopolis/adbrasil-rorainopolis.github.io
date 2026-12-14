@@ -88,7 +88,7 @@
       .rd-tile-ic{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:15px}
       .rd-tile>b{font-size:12px;font-weight:800}
       .rd-tile>span{font-size:9.5px;color:var(--text-muted);line-height:1.35}
-      /* ===== FIN-V2 — interior das sub-abas Financeiro/Dizimistas (piloto dono) ===== */
+      /* ===== FIN-V2 — interior das sub-abas Financeiro/Dizimistas ===== */
       .fin-v2-mode > .space-y-3 > .flex.items-center.gap-3:first-child{display:none}
       #fin-sub.fin-v2{animation:rdIn .35s cubic-bezier(.2,.8,.3,1)}
       .finv2-ctx{position:sticky;z-index:30;display:flex;align-items:center;gap:11px;
@@ -115,7 +115,7 @@
       #fin-sub.fin-v2 thead th{background:color-mix(in srgb,var(--bg-input) 55%,transparent)}
       #fin-sub.fin-v2 tbody tr{transition:background .12s ease}
       #fin-sub.fin-v2 tbody tr:active{background:var(--color-primary-light)}
-      /* ===== V2 MÓDULOS (piloto dono) — reskin profundo do interior =====
+      /* ===== V2 MÓDULOS — reskin profundo do interior =====
          escopo: #dash-conteudo.rdv2-mode, aplicado só quando o hero v2 assume */
       /* campos pill: mais arredondados, fundo suave, transição viva */
       .rdv2-mode input:not([type=checkbox]):not([type=radio]):not([type=range]),
@@ -498,15 +498,15 @@
   }
 
   /* ============================================================
-     V2 MÓDULOS (piloto dono) — hero sticky + reskin profundo nas
+     V2 MÓDULOS — hero sticky + reskin profundo nas
      telas internas de Gestão, Missões, Secretaria, Comunidade,
-     Acessos, Contábil e Portal do Membro. Só roda para o dono da
-     SIA com o redesign ligado; demais usuários ficam no clássico.
+     Acessos, Contábil e Portal do Membro. Roda para todos com o
+     redesign ligado (padrao); o dono pode desligar no toggle.
      Estratégia: wrap das funções de render + transformação do
      header genérico em hero (extrai título/descrição e preserva
      os botões de ação originais).
      ============================================================ */
-  const _v2on = () => { try { return rdAtivo() && _ehDono(); } catch (e) { return false; } };
+  const _v2on = () => { try { return rdAtivo(); } catch (e) { return false; } };
 
   const V2_META = {
     gestao:     { cor: '#f59e0b',             icone: 'fa-chart-pie',   eyebrow: 'Gestão Unificada' },

@@ -748,7 +748,7 @@ window.finAba = function(aba){
   if (aba !== 'orcamentos'){ ORC.id = null; ORC.dados = null; }
   const meta = FIN_ABAS_META[aba] || {};
   const menu = el('fin-menu'); if (menu) menu.classList.add('hidden');
-  const finV2 = !!(window.rdDono && rdDono() && window.rdAtivo && rdAtivo());
+  const finV2 = !!(window.rdAtivo && rdAtivo());
   const dc = el('dash-conteudo'); if (dc) dc.classList.toggle('fin-v2-mode', finV2);
   const subEl = el('fin-sub'); if (subEl) subEl.classList.toggle('fin-v2', finV2);
   const ctx = el('fin-ctx');
