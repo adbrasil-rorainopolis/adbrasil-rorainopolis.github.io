@@ -216,7 +216,7 @@ function _extrairPeriodoBase(t, anos) {
     const a = hoje.getFullYear() - 1;
     return { ano_ini: a, mes_ini: 1, ano_fim: a, mes_fim: 12, descricao: `ano de ${a}` };
   }
-  if (/\beste\s+ano\b/.test(t)) {
+  if (/\b(este|esse|nesse|neste)\s+ano\b/.test(t)) {
     return { ano_ini: anoRef, mes_ini: 1, ano_fim: anoRef, mes_fim: 12, descricao: `ano de ${anoRef}` };
   }
   m = t.match(/\b(20\d\d)\b/);
@@ -242,7 +242,7 @@ function _listaMeses(per) {
 const _conta = (json, rotulo, sinonimos, fonte) => ({ fonte: fonte || 'json_entradas', chaves: [json], rotulo, sinonimos });
 const METRICAS = {
   oferta_missionaria: _conta('Oferta Missionária', 'Oferta Missionária', ['oferta missionaria', 'ofertas missionarias', 'oferta missionaria do culto', 'missionaria']),
-  missoes_agregado: { fonte: 'json_entradas', chaves: ['Oferta Missionária', 'Oferta do Culto de Missões', 'Oferta da EBD Missionária', 'Oferta Missionária do Circulo de Oração'], rotulo: 'Ofertas de Missões (todas as contas)', sinonimos: ['ofertas de missoes', 'oferta de missoes', 'arrecadacao de missoes', 'tudo de missoes', 'total de missoes'] },
+  missoes_agregado: { fonte: 'json_entradas', chaves: ['Oferta Missionária', 'Oferta do Culto de Missões', 'Oferta da EBD Missionária', 'Oferta Missionária do Circulo de Oração'], rotulo: 'Ofertas de Missões (todas as contas)', sinonimos: ['ofertas de missoes', 'oferta de missoes', 'arrecadacao de missoes', 'tudo de missoes', 'total de missoes', 'para missoes', 'pra missoes', 'de missoes', 'das missoes', 'da obra missionaria', 'pro missional'] },
   culto_missoes: _conta('Oferta do Culto de Missões', 'Oferta do Culto de Missões', ['oferta do culto de missoes', 'culto de missoes']),
   ebd: _conta('Oferta da EBD', 'Oferta da EBD', ['oferta da ebd', 'oferta ebd', 'ebd']),
   ebd_missionaria: _conta('Oferta da EBD Missionária', 'Oferta da EBD Missionária', ['ebd missionaria', 'oferta da ebd missionaria']),
@@ -281,9 +281,16 @@ const MAPA_UI = [
   { mod: 'dizimistas', nome: 'Dizimistas (módulo)', desc: 'rol, frequência, lançamentos e livro de dizimistas',
     chaves: ['modulo de dizimistas', 'modulo dizimistas', 'area de dizimistas', 'tela de dizimistas', 'os dizimistas', 'a tela dos dizimistas', 'parte dos dizimistas', 'controle de dizimistas', 'gestao de dizimistas', 'dizimistas modulo', 'os irmãos dizimistas'] },
   { mod: 'secretaria', nome: 'Secretaria & Espiritual', desc: 'relatório espiritual do campo',
-    chaves: ['secretaria', 'relatorio espiritual', 'espiritual', 'batismo', 'batismos', 'batizados', 'relatorio de batismo', 'novos convertidos', 'alunos ebd', 'a secretaria', 'secretaria do campo', 'secretaria da igreja', 'parte espiritual', 'relatorio de membresia', 'membresia', 'atas', 'ata', 'documentos da secretaria', 'cartas de transferencia', 'carta de transferencia', 'certificado de batismo', 'certificados', 'rol de membros', 'estatistica espiritual', 'estatisticas'] },
+    chaves: ['secretaria', 'relatorio espiritual', 'espiritual', 'batismo', 'batismos', 'batizados', 'relatorio de batismo', 'novos convertidos', 'alunos ebd', 'alunos da ebd', 'alunos de ebd', 'criancas da ebd', 'a secretaria', 'secretaria do campo', 'secretaria da igreja', 'parte espiritual', 'relatorio de membresia', 'membresia', 'atas', 'ata', 'documentos da secretaria', 'cartas de transferencia', 'carta de transferencia', 'certificado de batismo', 'certificados', 'rol de membros', 'estatistica espiritual', 'estatisticas'] },
   { mod: 'missoes', nome: 'Missões', desc: 'hub de missões e pontos de pregação',
     chaves: ['missoes', 'hub de missoes', 'missionario', 'missionarios', 'pontos de pregacao', 'ponto de pregacao', 'evangelismo', 'evangelizacao', 'obra missionaria', 'campanha missionaria', 'area de missoes', 'departamento de missoes', 'pregacao', 'campo missionario', 'frente missionaria'] },
+  /* --- missões: abas (missoesAba) --- */
+  { mod: 'missoes', aba: 'arrecadacao', nome: 'Arrecadação (Missões)', desc: 'arrecadação missionária por congregação e semana',
+    chaves: ['arrecadacao de missoes', 'arrecadacao missionaria', 'arrecadacao das missoes', 'a arrecadacao de missoes', 'mapa missionario'] },
+  { mod: 'missoes', aba: 'historico', nome: 'Histórico (Missões)', desc: 'histórico da arrecadação missionária',
+    chaves: ['historico de missoes', 'historico missionario', 'historico das missoes', 'o historico de missoes'] },
+  { mod: 'missoes', aba: 'metas', nome: 'Metas Anuais (Missões)', desc: 'metas anuais de arrecadação missionária',
+    chaves: ['metas anuais', 'metas de missoes', 'metas missionarias', 'meta do ano', 'meta anual', 'as metas', 'meta de missoes', 'metas anuais de missoes'] },
   { mod: 'contabil', nome: 'Módulo Contábil', desc: 'demonstrativos e DRE — administradores',
     chaves: ['contabil', 'contabilidade', 'dre', 'balanco', 'demonstrativo', 'demonstracao do resultado', 'livro caixa', 'razao contabil', 'o contabil', 'a contabilidade', 'parte contabil', 'demonstrativos', 'balancete', 'livro razao', 'razao', 'livro diario', 'escrituracao', 'resultado do exercicio', 'dre do campo'] },
   { mod: 'acessos', nome: 'Acessos & Permissões', desc: 'usuários, permissões e dispositivos autorizados',
@@ -351,6 +358,26 @@ const _normChave = k => _norm(k);
 function _buscarUI(t) {
   /* índice de n-gramas: chave mais longa que casa como frase inteira */
   return _ngramLookup(t, _IDX_UI);
+}
+/* Frase que é "só um nome de tela" — sem verbo de consulta ('mapa de arrecadação',
+   'metas de missões', 'relatório espiritual de novembro') → navegar, não confundir
+   com pergunta de dados ('arrecadação' não pode virar métrica de entradas). */
+const _VERBOS_CONSULTA = /\b(quanto|quanto foi|total|media|maior|menor|top|ranking|quem|quais|list\w+|detalh\w+|compar\w*|extrato|saldo|somou|somam|entro\w+|gast\w+|pag\w+|dizim\w*|contribu\w*|arrecadou|arrecadamos|arrecadaram|arrecadado|rend\w*|cresceu|variacao|proporcao|previsao|projeta|media|como|imprim\w+|exporta\w+|gera|gerar|baix\w+|manda|envia|pdf|csv|excel)\b/;
+const _STOP_UI = /^(de|do|da|dos|das|o|a|os|as|em|no|na|pra|pro|para|e|um|uma|me|ve|ver|mostr\w*|quero|queria|quer|pode|poderia|favor|pfv|pf|por)$/;
+function _uiDominante(t) {
+  if (_VERBOS_CONSULTA.test(t)) return null;
+  const w = t.split(' ');
+  let best = null, bestLen = 0;
+  for (let i = 0; i < w.length; i++) {
+    let acc = '';
+    for (let jGer = i; jGer < Math.min(i + 8, w.length); jGer++) {
+      acc = acc ? acc + ' ' + w[jGer] : w[jGer];
+      if (jGer - i + 1 > bestLen && _IDX_UI.has(acc)) { best = _IDX_UI.get(acc); bestLen = jGer - i + 1; }
+    }
+  }
+  if (!best) return null;
+  const conteudo = w.filter(x => !_STOP_UI.test(x) && !_mesEstrito(x) && !/^\d{4}$/.test(x));
+  return bestLen >= Math.max(1, Math.ceil(conteudo.length * 0.6)) ? best : null;
 }
 const _nomeModulo = mod => ({ dashboard: 'Panorama Geral', gestao: 'Gestão Unificada', financeiro: 'Financeiro & Tesouraria', dizimistas: 'Dizimistas', secretaria: 'Secretaria & Espiritual', missoes: 'Missões', contabil: 'Módulo Contábil', acessos: 'Acessos', comunidade: 'Comunidade', membro_financeiro: 'Portal do Membro', membro_estudos: 'Portal do Membro', _perfil: 'o menu ⚙', _tema: 'o menu ⚙', _ajuda: 'o menu ⚙' }[mod] || mod);
 
@@ -1007,6 +1034,13 @@ async function interpretar(texto) {
     if (ui) { intencao.tipo = 'localizar_ui'; intencao.ui = ui; intencao.confianca = 0.85; }
   }
 
+  /* frase "só nome de tela" (sem verbo de consulta): 'mapa de arrecadação',
+     'metas anuais de missões', 'relatório espiritual de novembro' → aponta a tela */
+  if (intencao.tipo === 'total_periodo') {
+    const ui2 = _uiDominante(t);
+    if (ui2) { intencao.tipo = 'localizar_ui'; intencao.ui = ui2; intencao.confianca = 0.86; return intencao; }
+  }
+
   /* comparação entre duas pessoas: 'quem dizimou mais, maria ou joao' */
   const mCmp = t.match(/\b(?:dizim\w*|contribu\w*|ofert\w*|contribuiu|deu|doou)\s+(?:mais\s+|menos\s+)?[:,]?\s*([a-z]+(?:\s+[a-z]+){0,3}?)\s+(?:e|ou|vs\.?|versus)\s+([a-z]+(?:\s+[a-z]+){0,3}?)(?:\s+em\b|\s+de\b|\s+no\b|\s*$)/);
   if (mCmp && intencao.tipo === 'total_periodo') {
@@ -1078,7 +1112,7 @@ async function interpretar(texto) {
     const mTop = t.match(/\b(?:top|primeiros?|maiores?)\s+(\d{1,2})\b/) || t.match(/\b(\d{1,2})\s+(?:maiores|primeiros|melhores|principais)\s+(?:dizimistas|contribuintes)/);
     if (mTop) intencao.diz_top = +mTop[1];
     intencao.metrica = 'dizimos';
-  } else if (!_tipoEspecial && (/\b(programa\w*\s+de\s+(despesas?|gastos?|contas)|despesas?\s+fixas?|contas\s+(do|da)\s+(campo|mes)|contas\s+a\s+pagar|contas\s+(pra|para)\s+pagar|previs\w+\s+de\s+despesas?|despesas?\s+(do|da)\s+campo|despesas?\s+programadas?|extrato\s+de\s+despesas|o\s+que\s+(tenho|tem|temos)\s+(pra|para)\s+pagar|contas?\s+mensais?|como\s+(ta|esta|vai)\s+o\s+cartao)\b/.test(t) ||
+  } else if (!_tipoEspecial && (/\b(programa\w*\s+de\s+(despesas?|gastos?|contas)|despesas?\s+fixas?|contas\s+(do|da)\s+(campo|mes)|contas\s+a\s+pagar|contas\s+(pra|para)\s+pagar|previs\w+\s+de\s+despesas?|despesas?\s+(do|da)\s+campo|despesas?\s+programadas?|extrato\s+de\s+despesas|o\s+que\s+(tenho|tem|temos)\s+(pra|para)\s+pagar|contas?\s+mensais?|como\s+(ta|esta|vai)\s+o\s+cartao|falta\s+(pra|para)?\s*pagar|contas?\s+pendentes?|pendente\s+pra\s+pagar|ainda\s+falta\s+pagar)\b/.test(t) ||
       (/\bcartao\b/.test(t) && /\b(campo|igreja|credito|debito|fatura|despesa|conta)\b/.test(t)))) {
     /* Contas do Campo — programação de despesas fixas + cartão (aba 'despesas') */
     intencao.tipo = 'despesas_fixas';
@@ -1126,7 +1160,8 @@ async function interpretar(texto) {
   if (['total_periodo', 'extrato'].includes(intencao.tipo) &&
       [null, 'dizimos', 'ofertas', 'entradas'].includes(intencao.metrica)) {
     const mPes = t.match(/\b(?:dizim\w*|ofert\w*|contribuic\w*|lancamento\w*|pagamento\w*|extrato|historico)\s+(?:do|da|de|a|o|ao|pelo|pela)\s+([a-z]+(?:\s+[a-z]+){0,4})/)
-      || t.match(/\b(?:do|da|de|pelo|pela)\s+(?:membro|dizimista|obreiro|irm\w+|irmao|irma)\s+([a-z]+(?:\s+[a-z]+){0,4})/);
+      || t.match(/\b(?:do|da|de|pelo|pela)\s+(?:membro|dizimista|obreiro|irm\w+|irmao|irma)\s+([a-z]+(?:\s+[a-z]+){0,4})/)
+      || t.match(/\b(?:a|o)\s+([a-z]+(?:\s+[a-z]+){0,3})\s+(?:dizim\w*|ofert\w*|contribu\w*|pag\w*|lanc\w*)\b/);
     if (mPes) {
       let nome = mPes[1]
         .replace(/^(?:dizim\w*|ofert\w*|contribuic\w*|lancamento\w*|pagamento\w*|extrato|historico)\s+(?:do|da|de|a|o|ao|pelo|pela)\s+/, '')
@@ -1849,6 +1884,7 @@ function _execAbrir(intencao) {
           F.filtros.status = 'Todos'; F.filtros.conselho = 'Todos'; F.filtros.congregacao = 'Todas';
         }
         if (mod === 'gestao' && typeof gestaoAba === 'function') gestaoAba(entrada.aba);
+        else if (mod === 'missoes' && typeof missoesAba === 'function') missoesAba(entrada.aba);
         else if (typeof finAba === 'function') finAba(entrada.aba);
         /* deep-link com filtro — desktop: inputs filtro-* criados pelo render da aba */
         if (ehSemanal) setTimeout(() => {
