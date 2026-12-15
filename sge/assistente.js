@@ -66,6 +66,21 @@ const _semAtual = hoje => Math.min(5, Math.ceil(hoje.getDate() / 7));
 /* padrões novos — rodam ANTES dos clássicos pra ter prioridade */
 function _periodosHumanos(t, anoRef, hoje) {
   const aHoje = hoje.getFullYear(), mHoje = hoje.getMonth() + 1;
+  /* intervalo multi-ano: 'entre 2023 e 2026', 'de 2023 a 2026', '2023 ate 2026',
+     'nos anos de 2023 a 2026' — a estrutura ano_ini/ano_fim já carrega meses cruzados */
+  let mAno = t.match(/\b(?:entre\s+(?:os\s+anos\s+(?:de\s+)?)?|de\s+|anos?\s+(?:de\s+)?|periodo\s+(?:de\s+)?)?(20\d\d)\s*(?:a|ate|até|e|-)\s*(20\d\d)\b/);
+  if (!mAno) mAno = t.match(/\bentre\s+(?:os\s+anos\s+(?:de\s+)?)?(20\d\d)\s+e\s+(20\d\d)\b/);
+  if (mAno) {
+    const ai = Math.min(+mAno[1], +mAno[2]), af = Math.max(+mAno[1], +mAno[2]);
+    if (af - ai >= 1) {
+      return { ano_ini: ai, mes_ini: 1, ano_fim: af, mes_fim: 12, descricao: `${ai} a ${af}`, multi_ano: true };
+    }
+  }
+  /* 'desde 2023' / 'a partir de 2023' → do início do ano até o mês atual */
+  mAno = t.match(/\b(?:desde|a partir de)\s+(?:o ano de\s+|inicio de\s+)?(20\d\d)\b/);
+  if (mAno && +mAno[1] < aHoje) {
+    return { ano_ini: +mAno[1], mes_ini: 1, ano_fim: aHoje, mes_fim: mHoje, descricao: `desde ${mAno[1]}`, multi_ano: true };
+  }
   let m = t.match(new RegExp('\\bentre\\s+' + MESES_RE + '\\s+e\\s+' + MESES_RE + '\\s*(?:de\\s*)?(20\\d\\d)?'));
   if (m) {
     const mi = _mesEstrito(m[1]), mf = _mesEstrito(m[2]);
@@ -943,6 +958,10 @@ async function interpretar(texto) {
     if (mCalc && /\d/.test(mCalc[1])) {
       intencao.tipo = 'calculadora'; intencao.expr = mCalc[1]; intencao.confianca = 0.92; return intencao;
     }
+  }
+  /* hora local: 'que horas são', 'me diz as horas' — instantâneo, nem passa na IA */
+  if (/^(?:que\s+horas\s+(?:sao|eh|e|serao)(?:\s+agora)?|me\s+(?:diz|diga|fala)\s+(?:as\s+)?horas|horas\s+agora|que\s+hora\s+(?:e|eh)|sabe\s+(?:as\s+)?horas|tem\s+hora(?:i|s)?\s*(?:ai)?)\s*[!.?]*$/.test(t) || (/\bque\s+horas\s+(?:sao|e|eh)\b/.test(t) && t.split(' ').length <= 6)) {
+    intencao.tipo = 'hora_info'; intencao.confianca = 0.95; return intencao;
   }
   /* datas & calendário: 'que dia da semana cai 25/12', 'quantos dias faltam
      pro natal', 'que dia é hoje', 'quando cai a páscoa' */
@@ -2972,7 +2991,7 @@ function _execVozPausa(intencao) {
   const retomar = /continua|retoma|volta a ler|pode continuar/.test(t) && !/pausa|para|segura|congela/.test(t);
   try {
     if (retomar) speechSynthesis.resume();
-    else speechSynthesis.pause();
+    else { speechSynthesis.pause(); if (_audioAtual) _audioAtual.pause(); }
   } catch (e) {}
   return { sucesso: true, tipo: 'voz_pausa', fala: null,
     texto: retomar ? '▶️ Retomando a leitura.' : '⏸️ Leitura pausada — fala "continua lendo" pra retomar.',
@@ -3660,7 +3679,7 @@ function _iaDeveRedigir(resp, intencao) {
   if (!resp || !resp.sucesso || !resp.texto) return false;
   if (resp.ia) return false;
   if ((resp.texto || '').length > 620) return false;
-  if (['saudacao', 'tutorial', 'data_info', 'biblia', 'calculadora', 'glossario',
+  if (['saudacao', 'tutorial', 'data_info', 'hora_info', 'biblia', 'calculadora', 'glossario',
        'capacidades', 'exemplo', 'recap', 'acao', 'sem_dados', 'vazio'].includes(resp.tipo)) return false;
   return /R\$/.test(resp.texto) || !!resp.tabela;
 }
@@ -3738,6 +3757,15 @@ async function perguntar(texto) {
       }
     }
     else if (intencao.tipo === 'calculadora') resposta = _execCalc(intencao);
+    else if (intencao.tipo === 'hora_info') {
+      const ag = new Date();
+      const hh = String(ag.getHours()).padStart(2, '0'), mm = String(ag.getMinutes()).padStart(2, '0');
+      const per = ag.getHours() < 12 ? 'da manhã' : ag.getHours() < 18 ? 'da tarde' : 'da noite';
+      resposta = { sucesso: true, tipo: 'hora_info',
+        texto: `Agora são **${hh}:${mm}** ${per} — ${ag.toLocaleDateString('pt-BR')}.`,
+        fala: `Agora são ${hh} horas e ${mm} minutos.`,
+        sugestoes: ['que dia é hoje', 'quantos dias faltam pro fim do ano'], tabela: null, grafico: null };
+    }
     else if (intencao.tipo === 'data_info') resposta = _execDataInfo(intencao);
     else if (intencao.tipo === 'biblia') resposta = _execBiblia(intencao);
     else if (intencao.tipo === 'agradecimento') resposta = _execAgradecimento();
@@ -3973,26 +4001,54 @@ function _injCss() {
     background:#34d399;border:2px solid var(--bg-surface,#fff)}
   #sia-panel{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;justify-content:flex-end}
   #sia-panel .sia-back{position:absolute;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(2px)}
-  #sia-panel .sia-sheet{position:relative;height:78vh;max-height:78vh;border-radius:22px 22px 0 0;
+  #sia-panel .sia-sheet{position:relative;height:82vh;max-height:82vh;border-radius:26px 26px 0 0;
     background:var(--bg-surface);border:1px solid var(--border-color);display:flex;flex-direction:column;
     overflow:hidden;box-shadow:0 -20px 60px -20px rgba(0,0,0,.5);animation:siaUp .28s cubic-bezier(.2,.8,.3,1)}
   @keyframes siaUp{from{transform:translateY(40px);opacity:0}to{transform:translateY(0);opacity:1}}
-  .sia-msg{display:flex;margin:8px 10px}
+  .sia-msg{display:flex;margin:10px 10px;align-items:flex-end;gap:7px;animation:siaMsgIn .32s cubic-bezier(.2,.8,.3,1) backwards}
+  @keyframes siaMsgIn{from{transform:translateY(10px);opacity:0}to{transform:translateY(0);opacity:1}}
   .sia-msg.sia-user{justify-content:flex-end}
-  .sia-bolha{max-width:86%;padding:9px 12px;border-radius:16px;font-size:var(--sia-fs,12.5px);line-height:1.5;
-    background:var(--bg-main);border:1px solid var(--border-color);color:var(--text-main)}
-  .sia-user .sia-bolha{background:var(--color-primary);color:#fff;border-color:transparent}
+  .sia-avatar-mini{width:26px;height:26px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,#f59e0b,#d97706 55%,#b45309);color:#fff;font-size:11px;
+    box-shadow:0 2px 8px -2px rgba(245,158,11,.5),inset 0 1px 2px rgba(255,255,255,.35)}
+  .sia-bolha{max-width:82%;padding:10px 13px;border-radius:18px 18px 18px 5px;font-size:var(--sia-fs,12.5px);line-height:1.55;
+    background:var(--bg-main);border:1px solid var(--border-color);color:var(--text-main);
+    box-shadow:0 2px 10px -4px rgba(0,0,0,.14)}
+  .sia-user .sia-bolha{background:linear-gradient(135deg,var(--color-primary),var(--color-primary-hover,var(--color-primary)));
+    color:#fff;border-color:transparent;border-radius:18px 18px 5px 18px;
+    box-shadow:0 3px 14px -4px var(--card-glow,rgba(245,158,11,.4))}
+  .sia-selo-ia{display:inline-flex;align-items:center;gap:3px;font-size:8px;letter-spacing:.08em;font-weight:700;
+    padding:1.5px 6px;border-radius:999px;margin-left:6px;vertical-align:1px;
+    background:linear-gradient(135deg,rgba(139,92,246,.16),rgba(59,130,246,.14));
+    border:1px solid rgba(139,92,246,.3);color:#8b5cf6}
   .sia-bolha b{font-weight:700}
   .sia-tab{width:100%;border-collapse:collapse;font-size:10.5px;margin-top:8px}
   .sia-tab th{text-align:left;padding:4px 6px;border-bottom:1px solid var(--border-color);
     font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted)}
   .sia-tab td{padding:4px 6px;border-bottom:1px solid var(--border-color)}
   .sia-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-  .sia-chip{padding:5px 10px;border-radius:999px;border:1px solid var(--border-color);
-    background:var(--bg-card,var(--bg-main));font-size:10.5px;cursor:pointer;color:var(--text-main)}
+  .sia-chip{padding:6px 11px;border-radius:999px;border:1px solid var(--border-color);
+    background:var(--bg-card,var(--bg-main));font-size:10.5px;cursor:pointer;color:var(--text-main);
+    box-shadow:0 1px 4px -2px rgba(0,0,0,.12)}
   .sia-chip:active{border-color:var(--color-primary);color:var(--color-primary)}
+  .sia-typing{display:inline-flex;align-items:center;padding:2px 4px}
   .sia-typing i{width:6px;height:6px;border-radius:50%;background:var(--text-muted);display:inline-block;
     margin:0 1.5px;animation:siaType 1s infinite}
+  .sia-orbe{width:34px;height:34px;border-radius:50%;position:relative;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 32% 28%,#fcd34d,#f59e0b 45%,#b45309 90%);
+    box-shadow:0 0 14px -2px rgba(245,158,11,.65),inset 0 2px 4px rgba(255,255,255,.4),inset 0 -2px 5px rgba(120,53,4,.45);
+    animation:siaOrbeVida 3.4s ease-in-out infinite;color:#fff;font-size:14px}
+  @keyframes siaOrbeVida{0%,100%{box-shadow:0 0 12px -2px rgba(245,158,11,.55),inset 0 2px 4px rgba(255,255,255,.4),inset 0 -2px 5px rgba(120,53,4,.45)}
+    50%{box-shadow:0 0 22px -1px rgba(245,158,11,.85),inset 0 2px 4px rgba(255,255,255,.5),inset 0 -2px 5px rgba(120,53,4,.45)}}
+  .sia-orbe.pensando{animation:siaOrbePensa 1s ease-in-out infinite}
+  @keyframes siaOrbePensa{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+  .sia-orbe.ouvindo{animation:siaOrbeOuv .8s ease-in-out infinite;background:radial-gradient(circle at 32% 28%,#fca5a5,#ef4444 45%,#991b1b 90%)}
+  @keyframes siaOrbeOuv{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+  .sia-handle{width:38px;height:4px;border-radius:999px;background:var(--border-color);margin:7px auto 2px;opacity:.8}
+  .sia-status{font-size:9px;transition:color .3s}
+  #sia-inp:focus{border-color:var(--color-primary)!important;box-shadow:0 0 0 3px var(--card-glow,rgba(245,158,11,.18))}
+  .sia-chip{transition:transform .12s ease,border-color .2s,color .2s}
+  .sia-chip:active{transform:scale(.95)}
   .sia-typing i:nth-child(2){animation-delay:.15s}.sia-typing i:nth-child(3){animation-delay:.3s}
   @keyframes siaType{0%,100%{opacity:.3;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
   .sia-canvas-box{margin-top:8px;height:150px;position:relative;cursor:zoom-in}
@@ -4059,13 +4115,14 @@ function siaAbrir() {
   p.innerHTML = `
     <div class="sia-back" onclick="siaFechar()"></div>
     <div class="sia-sheet">
-      <div class="flex items-center gap-2.5 px-4 py-3 border-b" style="border-color:var(--border-color)">
-        <div class="w-8 h-8 rounded-xl flex items-center justify-center text-white" style="background:linear-gradient(135deg,var(--color-primary),var(--color-primary-hover,var(--color-primary)))">
-          <i class="fa-solid fa-wand-magic-sparkles text-sm"></i>
+      <div class="sia-handle"></div>
+      <div class="flex items-center gap-2.5 px-4 pb-2.5 pt-1 border-b" style="border-color:var(--border-color)">
+        <div class="sia-orbe" id="sia-orbe">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>
         </div>
         <div class="flex-1 min-w-0">
           <p class="text-xs font-bold">${SIA_NOME} <span class="font-normal opacity-60">· assistente do SGE</span></p>
-          <p class="text-[9px]" style="color:var(--text-muted)">ofertas, dízimos, contas, extratos, fidelidade e membros</p>
+          <p class="sia-status" id="sia-status" style="color:var(--text-muted)">pronta para ajudar</p>
         </div>
         <button id="sia-som" type="button" class="w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer" style="color:var(--text-muted)" onclick="siaAlternarSom()" title="Som das respostas">
           <i class="fa-solid fa-volume-xmark text-sm"></i>
@@ -4097,7 +4154,8 @@ function siaAbrir() {
   _initMic();
   if (!_uiPronta) {
     _uiPronta = true;
-    _addMsg({ sucesso: true, tipo: 'saudacao', texto: _saudacaoProativa() });
+    _addMsg({ sucesso: true, tipo: 'saudacao', texto: _saudacaoProativa(),
+      sugestoes: ['resumo do mês', 'quem mais dizimou na sede', 'me fala um versículo', 'o que você sabe fazer'] });
   }
 }
 
@@ -4126,7 +4184,7 @@ function _saudacaoProativa() {
   if (agora.getDay() === 0) contextoCaixa = `Hoje fecha a **semana ${semana}** do caixa — dia de conferir os envios.`;
   else if (agora.getDay() === 6) contextoCaixa = `Amanhã fecha a **semana ${semana}** do caixa.`;
   else if (agora.getDay() >= 4) contextoCaixa = `A **semana ${semana}** do caixa fecha domingo.`;
-  return `${saud}${nome ? ', ' + nome : ''}! Hoje é ${dataTxt}.${contextoCaixa ? '\n' + contextoCaixa : ''}\nPosso seguir a conversa ("e em outubro?"), calcular ("quanto é 15% de 2400"), falar de datas, ler versículos e entender mesmo com erro de digitação. É só perguntar.`;
+  return `${saud}${nome ? ', ' + nome : ''}. Hoje é ${dataTxt}.${contextoCaixa ? ' ' + contextoCaixa : ''} Em que posso ajudar?`;
 }
 
 /* aquece o cache em segundo plano pra primeira resposta sair rápida */
@@ -4135,7 +4193,13 @@ function siaAquecer() {
   try { _anosDisponiveis().then(a => { if (a.length) _linhasMovimento(_periodoPadrao(a)); }); } catch (e) {}
   try { _membrosAtivos(); } catch (e) {}
 }
-function siaFechar() { _pararGravacao(false); document.getElementById('sia-panel')?.remove(); }
+function _siaStatus(txt, modo) {
+  const el = document.getElementById('sia-status');
+  if (el) { el.textContent = txt; el.style.color = modo ? 'var(--color-primary)' : 'var(--text-muted)'; }
+  const orbe = document.getElementById('sia-orbe');
+  if (orbe) orbe.className = 'sia-orbe' + (modo ? ' ' + modo : '');
+}
+function siaFechar() { _pararGravacao(false); _pararFala(); document.getElementById('sia-panel')?.remove(); }
 function siaLimparContexto() { SIA_CTX.ultimo = null; SIA_CTX.falhas = 0; SIA_CTX.historico = []; if (typeof toast === 'function') toast('Contexto do ' + SIA_NOME + ' limpo.'); }
 
 const _md = s => String(s || '')
@@ -4148,6 +4212,12 @@ function _addMsg(resp, ehUser) {
   const box = document.getElementById('sia-msgs'); if (!box) return;
   const wrap = document.createElement('div');
   wrap.className = 'sia-msg' + (ehUser ? ' sia-user' : '');
+  if (!ehUser) {
+    const av = document.createElement('div');
+    av.className = 'sia-avatar-mini';
+    av.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i>';
+    wrap.appendChild(av);
+  }
   const b = document.createElement('div');
   b.className = 'sia-bolha';
   /* typewriter: respostas curtas da SIA aparecem como se ela estivesse
@@ -4189,7 +4259,6 @@ function _addMsg(resp, ehUser) {
     selo.className = 'sia-selo-ia';
     selo.textContent = '✦ IA';
     selo.title = 'Resposta redigida pela IA externa (Gemini) — os números vêm do sistema';
-    selo.style.cssText = 'font-size:8px;opacity:.55;letter-spacing:.06em;margin-left:6px;vertical-align:2px;';
     spanTxt.appendChild(selo);
   }
   if (!ehUser && resp && resp.tabela && resp.tabela.linhas?.length) {
@@ -4275,7 +4344,7 @@ function siaAlternarSom() {
   const novo = !siaSomOn();
   localStorage.setItem(LS_SOM, novo ? '1' : '0');
   _renderSom();
-  if (!novo) try { speechSynthesis.cancel(); } catch (e) {}
+  if (!novo) _pararFala();
   if (typeof toast === 'function') toast(novo ? 'Som do ' + SIA_NOME + ' ligado.' : SIA_NOME + ' silenciado.');
 }
 function _renderSom() {
@@ -4286,22 +4355,75 @@ function _renderSom() {
 }
 
 let _falando = null;
-function _falar(txt) {
+let _audioAtual = null;
+function _pararFala() {
+  try { speechSynthesis.cancel(); } catch (e) {}
+  try { if (_audioAtual) { _audioAtual.pause(); _audioAtual = null; } } catch (e) {}
+}
+
+/* voz neural da nuvem: o Gemini TTS fala como gente. qualquer falha
+   (offline, cota, timeout) cai na voz local sem o usuário perceber */
+async function _ttsNuvem(limpo) {
+  if (!_iaOnline()) return null;
   try {
-    if (!('speechSynthesis' in window) || !txt) return;
-    speechSynthesis.cancel();
-    const vozes = speechSynthesis.getVoices().filter(v => /^pt/i.test(v.lang));
-    const voz = vozes.find(v => /natural|online|neural/i.test(v.name)) || vozes[0];
-    const limpo = txt.replace(/\*+/g, '').replace(/_/g, '');
+    const tk = typeof _tk === 'function' ? _tk() : null;
+    const limite = new Promise((_, rej) => setTimeout(() => rej(new Error('tts_timeout')), 12000));
+    const r = await Promise.race([
+      api('falar_ia', { texto: limpo.slice(0, 850) }, tk), limite]);
+    if (!r || !r.ok || !r.audio) return null;
+    const bin = atob(r.audio);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: r.mime || 'audio/wav' });
+  } catch (e) { return null; }
+}
+
+/* seleção da melhor voz local disponível (fallback): neurais/nuvem primeiro */
+function _vozLocal() {
+  try {
+    const vozes = speechSynthesis.getVoices().filter(v => /^pt([-_]br)?/i.test(v.lang));
+    if (!vozes.length) return null;
+    return vozes.find(v => /natural|neural|online/i.test(v.name))
+      || vozes.find(v => /google/i.test(v.name))
+      || vozes.find(v => /br/i.test(v.lang))
+      || vozes[0];
+  } catch (e) { return null; }
+}
+
+function _falarLocal(limpo) {
+  try {
+    if (!('speechSynthesis' in window)) return;
+    const voz = _vozLocal();
     const rate = +(localStorage.getItem(LS_RATE) || 0) || 1.08;
     limpo.split(/(?<=[.!?:;])\s+/).filter(Boolean).forEach(frase => {
       const u = new SpeechSynthesisUtterance(frase);
       if (voz) u.voice = voz;
-      u.rate = rate; u.pitch = 1.05; u.lang = 'pt-BR';
+      u.rate = rate; u.pitch = 1.02; u.lang = 'pt-BR';
       _falando = u;
       speechSynthesis.speak(u);
     });
   } catch (e) {}
+}
+
+async function _falar(txt) {
+  if (!txt) return;
+  _pararFala();
+  const limpo = txt.replace(/\*+/g, '').replace(/_/g, '').replace(/R\$\s*/g, '').replace(/\n/g, ' ');
+  /* tenta a voz neural primeiro — ela pontua e respira sozinha,
+     então vai o texto inteiro de uma vez */
+  const blob = await _ttsNuvem(limpo);
+  if (blob) {
+    try {
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      _audioAtual = audio;
+      audio.onended = () => { try { URL.revokeObjectURL(url); } catch (e) {} if (_audioAtual === audio) _audioAtual = null; };
+      audio.onerror = () => { if (_audioAtual === audio) _audioAtual = null; };
+      await audio.play().catch(() => _falarLocal(limpo));
+      return;
+    } catch (e) { /* cai no local */ }
+  }
+  _falarLocal(limpo);
 }
 
 let _rec = null, _gravando = false, _finalTxt = '', _pausado = false;
