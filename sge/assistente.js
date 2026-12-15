@@ -3615,6 +3615,69 @@ function _execTutorial(intencao) {
     tabela: null, grafico: null };
 }
 
+/* ================= IA (Gemini via Edge Function) =================
+   A chave mora no cofre do Supabase — o app só chama api('perguntar_ia').
+   Redigir: regras extraem os números, a IA apresenta com naturalidade.
+   Geral: o que as regras não cobrem a IA responde como assistente livre. */
+
+function _iaOnline() {
+  try { return navigator.onLine !== false; } catch (e) { return true; }
+}
+
+/* chamada única e silenciosa — qualquer falha vira null e o fluxo cai
+   nas regras sem o usuário perceber */
+async function _iaChamar(modo, pergunta, extra) {
+  if (!_iaOnline()) return null;
+  try {
+    const tk = typeof _tk === 'function' ? _tk() : null;
+    const ctrl = new AbortController();
+    const prazo = setTimeout(() => ctrl.abort(), 9000);
+    let r;
+    try {
+      r = await api('perguntar_ia', {
+        modo, pergunta: String(pergunta || '').slice(0, 1200),
+        dados: extra?.dados || '', resposta_base: extra?.base || '',
+        historico: extra?.historico || '',
+      }, tk);
+    } finally { clearTimeout(prazo); }
+    if (r && r.ok && r.texto) return r.texto;
+    return null;
+  } catch (e) { return null; }
+}
+
+/* histórico leve pra fluidez: últimas 3 trocas, cortadas */
+function _iaHistorico() {
+  try {
+    const h = (SIA_CTX.historicoResp || []).slice(-3);
+    return h.map(x => `Usuário: ${x.p}\nSIA: ${x.r}`).join('\n');
+  } catch (e) { return ''; }
+}
+
+/* quais respostas passam pela redação da IA: as de dados financeiros
+   curtas. Extratos longos/documentos ficam estruturados como estão —
+   ali o formato de relatório é melhor que prosa */
+function _iaDeveRedigir(resp, intencao) {
+  if (!resp || !resp.sucesso || !resp.texto) return false;
+  if (resp.ia) return false;
+  if ((resp.texto || '').length > 620) return false;
+  if (['saudacao', 'tutorial', 'data_info', 'biblia', 'calculadora', 'glossario',
+       'capacidades', 'exemplo', 'recap', 'acao', 'sem_dados', 'vazio'].includes(resp.tipo)) return false;
+  return /R\$/.test(resp.texto) || !!resp.tabela;
+}
+
+function _iaDadosCompactos(resp) {
+  const partes = [];
+  if (resp.tabela?.linhas?.length) {
+    partes.push('Tabela (' + resp.tabela.colunas.join(' | ') + '):');
+    for (const l of resp.tabela.linhas.slice(0, 10)) partes.push('  ' + l.join(' | '));
+    if (resp.tabela.linhas.length > 10) partes.push(`  …e mais ${resp.tabela.linhas.length - 10} linhas`);
+  }
+  if (resp.titulo) partes.push('Título da consulta: ' + resp.titulo);
+  return partes.join('\n').slice(0, 3200);
+}
+
+const _iaLimpo = s => String(s || '').replace(/\*\*/g, '').replace(/_/g, '').replace(/\n/g, ' ').slice(0, 400);
+
 async function perguntar(texto) {
   /* 61. restaura o contexto persistido na primeira pergunta da sessão */
   if (!SIA_CTX._restaurado) { SIA_CTX._restaurado = true; _ctxRestaurar(); }
@@ -3832,6 +3895,32 @@ async function perguntar(texto) {
     if (ROTULO_M[intencao.metrica]) alt.push(`extrato ${_escopoCurto(intencao)} em 2026`);
     if (alt.length) resposta.sugestoes = [...alt, ...(resposta.sugestoes || []).slice(0, 2)];
   }
+  /* ===== camada IA ===== */
+  if (!resposta._iaTentada) {
+    resposta._iaTentada = true;
+    if (intencao.tipo === 'indefinido' && !resposta.sucesso) {
+      /* o que as regras não cobriram, a IA responde como assistente livre */
+      const ia = await _iaChamar('geral', texto, { historico: _iaHistorico() });
+      if (ia) {
+        resposta = { sucesso: true, tipo: 'ia_geral', texto: ia, fala: _iaLimpo(ia), ia: true,
+          sugestoes: ['quanto entrou este mês', 'o que você sabe fazer'], tabela: null, grafico: null };
+      }
+    } else if (_iaDeveRedigir(resposta, intencao)) {
+      const ia = await _iaChamar('redigir', texto, {
+        base: resposta.texto, dados: _iaDadosCompactos(resposta), historico: _iaHistorico() });
+      if (ia) {
+        resposta.texto = ia;
+        resposta.fala = _iaLimpo(ia);
+        resposta.ia = true;
+      }
+    }
+    /* memória curta pras respostas — alimenta o histórico da IA */
+    try {
+      SIA_CTX.historicoResp = [...(SIA_CTX.historicoResp || []),
+        { p: String(texto || '').slice(0, 120), r: _iaLimpo(resposta.texto).slice(0, 200) }].slice(-4);
+    } catch (e) {}
+  }
+
   resposta.intencao = intencao;
   resposta.herdado = !!intencao.herdado;
   /* 70. modo resumo: 'só o valor' nessa pergunta ou modo ligado */
@@ -4094,6 +4183,14 @@ function _addMsg(resp, ehUser) {
       else finalizar();
     };
     setTimeout(tick, 60);
+  }
+  if (!ehUser && resp && resp.ia) {
+    const selo = document.createElement('span');
+    selo.className = 'sia-selo-ia';
+    selo.textContent = '✦ IA';
+    selo.title = 'Resposta redigida pela IA externa (Gemini) — os números vêm do sistema';
+    selo.style.cssText = 'font-size:8px;opacity:.55;letter-spacing:.06em;margin-left:6px;vertical-align:2px;';
+    spanTxt.appendChild(selo);
   }
   if (!ehUser && resp && resp.tabela && resp.tabela.linhas?.length) {
     const tb = document.createElement('table'); tb.className = 'sia-tab';
