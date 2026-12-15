@@ -877,11 +877,97 @@ const RE_PREFIXO = /^(?:por favor|sera que|me faz o favor de|faz o favor(?:\s+de
 const RE_SUFIXO = /(?:\s+(?:ai|por favor|pra mim|por gentileza|tal|valeu|obrigad[oa]|ok|beleza|pfv|pf|favor|porfa|por favo+))+\s*$/;
 const _limparPrefixos = t => { let out = t; for (let i = 0; i < 2; i++) { out = out.replace(RE_PREFIXO, '').replace(RE_SUFIXO, ''); } return out.trim(); };
 
+/* ---- correção fuzzy de digitação ----
+   Usuário digita rápido no celular: 'dizimo', 'disimo', 'novembor', 'ofeta'.
+   O parser usa regex exatas — um erro de letra quebrava tudo. Aqui corrigimos
+   tokens desconhecidos contra o vocabulário do domínio (cutoff alto, e nunca
+   mexemos em números nem em tokens curtos). */
+const VOCAB_FUZZY = (
+  'dizimo dizimos dizimista dizimistas oferta ofertas missionaria extraordinaria ordinaria entrada entradas saida saidas despesa despesas saldo extrato total media maior menor ranking quem quando quanto janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro semana mes ano hoje ontem fechamento prestacao convencional envio caixa conferencia movimento campo conselho congregacao sede filadelfia obreiros assembleia membro membros rol livro frequencia analise prebenda contas fixas combustivel energia agua telefone cartao pix especie repasse repasses operacional operacionais relatorio relatorios mapa arrecadacao arrecadou arrecadado historico metas anuais ebd culto circulo oracao alabastro previsao projecao comparativo compara comparação crescimento queda anomalia curva extrato abrir abre mostra mostrar listar lista detalha detalhar imprimir exportar baixar copiar gerar onde fica como vencimento vence pagar pago pendente pendentes atraso atrasada dizimou dizimar contribuiu contribuicao dizimaram pararam parou novo novos aniversariantes aniversario cadastro telefone endereco'
+).split(' ');
+const VOCAB_SET = new Set(VOCAB_FUZZY);
+const _NAO_CORRIGE = new Set(('de do da dos das em no na nos nas o a os as um uma uns umas e ou pra pro para com sem sob sobre entre ate apos me te se lhe nos vos meu minha seu sua que qual quais como onde quando porque pois mas nem ja so la ai aqui isso esse essa este esta ser ter foi era sao esta estao ta to tava sim nao nada tudo cada muito pouco mais menos bem mal hoje ontem amanha agora depois antes sempre nunca').split(' '));
+function _nomesMembrosCache() {
+  /* primeiro nome de cada membro em cache — protegidos contra fuzzy
+     (senão 'marcos' viraria 'marco' o mês, 'joana' viraria sei lá o quê) */
+  try {
+    const ms = _cache.membros?.dados || _cache.membros || [];
+    const s = new Set();
+    (Array.isArray(ms) ? ms : []).forEach(m => {
+      String(m.nome || '').toLowerCase().split(/\s+/).forEach(p => { if (p.length >= 4) s.add(_norm(p)); });
+    });
+    return s;
+  } catch (e) { return new Set(); }
+}
+function _corrigirDigitacao(t) {
+  const protegidos = _nomesMembrosCache();
+  return t.split(/\s+/).map(tok => {
+    const limpo = tok.replace(/[?!.,;:]+$/, '');
+    if (limpo.length < 4) return tok;
+    if (/\d/.test(limpo)) return tok;
+    if (VOCAB_SET.has(limpo) || _NAO_CORRIGE.has(limpo) || protegidos.has(limpo)) return tok;
+    let best = null, br = 0;
+    for (const v of VOCAB_FUZZY) {
+      if (Math.abs(v.length - limpo.length) > 2) continue;
+      const r = _ratio(limpo, v);
+      if (r > br) { br = r; best = v; }
+    }
+    /* plural/singular nunca é typo — 'conta'→'contas' quebraria patterns do parser */
+    if (best && (limpo + 's' === best || best + 's' === limpo || limpo + 'es' === best || best + 'es' === limpo)) return tok;
+    /* cutoff: pega erro real de 1 letra (disimo→dizimo 0.83) sem invadir nomes */
+    if (best && br >= 0.82) return tok.replace(limpo, best);
+    return tok;
+  }).join(' ');
+}
+
+/* normalização pra matemática: desacentua e limpa, mas PRESERVA % . , + * / ( ) -
+   — o _norm comum destrói os símbolos que são a própria expressão */
+const _normMath = s => (String(s ?? '')
+  .normalize('NFKD').replace(/[̀-ͯ]/g, '')
+  .toLowerCase().replace(/[^a-z0-9\s%.,+*/()\-]/g, ' ').replace(/\s+/g, ' ').trim());
+
 async function interpretar(texto) {
   const tOrig = _norm(texto);
-  const t = _limparPrefixos(tOrig);
+  const t = _corrigirDigitacao(_limparPrefixos(tOrig));
+  const tMath = _normMath(texto);
   const intencao = { tipo: 'total_periodo', metrica: null, congregacao: null, conselho: null, periodo: null, confianca: 0, pergunta: texto };
   if (!t) { intencao.tipo = 'vazio'; return intencao; }
+
+  /* ===== COMPREENSÃO UNIVERSAL — bloco novo ===== */
+  /* calculadora natural: 'quanto é 15% de 2400', '350 mais 280 menos 90',
+     '1240 dividido por 5', 'quanto dá 200 vezes 3' — antes de tudo, porque
+     'quanto' ativa métricas se deixar passar */
+  {
+    const mCalc = tMath.match(/(?:quanto\s+(?:e|da|vai\s+dar|resulta|seria)\s+|calcule?\s+|calcula\s+(?:pra mim\s+)?|me\s+calcula\s+|some?\s+|)(\d[\d.,]*\s*(?:%|por\s*cento)?\s*(?:de|mais|menos|vezes|x|\*|\/|dividido\s+por|multiplicado\s+por|sobre|\+|\-)[\s\d.,%()maisenosvetizdporsubla*\-\/+]*\d[\d.,]*)\s*\??\s*$/)
+             || tMath.match(/^(\d[\d.,]*\s*(?:%|por\s*cento)\s+de\s+\d[\d.,]*)\s*\??\s*$/);
+    if (mCalc && /\d/.test(mCalc[1])) {
+      intencao.tipo = 'calculadora'; intencao.expr = mCalc[1]; intencao.confianca = 0.92; return intencao;
+    }
+  }
+  /* datas & calendário: 'que dia da semana cai 25/12', 'quantos dias faltam
+     pro natal', 'que dia é hoje', 'quando cai a páscoa' */
+  if (/\b(que\s+dia\s+(da\s+semana\s+)?(cai|caira|sera|e|eh|vai\s+ser)|quantos\s+dias\s+(faltam|falta|tem|restam)|dia\s+da\s+semana|que\s+dia\s+(e|eh)\s+hoje|que\s+data\s+(e|eh)\s+hoje|quando\s+(cai|e|sera|eh)|daqui\s+quantos\s+dias|faltam\s+quantos\s+dias)\b/.test(t) && t.split(' ').length <= 14) {
+    intencao.tipo = 'data_info'; intencao.confianca = 0.9; return intencao;
+  }
+  /* bíblia offline: 'o que diz joão 3:16', 'versículo sobre dízimo',
+     'me fala um versículo', 'salmo 23' */
+  if (/\b(versiculo|versículo|palavra\s+(de\s+deus|do\s+senhor)|o\s+que\s+(diz|esta\s+escrito|ta\s+escrito)|salmo\s*\d|salmos\s*\d|\b(?:genesis|exodo|levitico|numeros|deuteronomio|josue|juizes|rute|samuel|reis|cronicas|esdras|neemias|ester|jo\b|salmos?|proverbios|eclesiastes|cantares|isaias|jeremias|lamentacoes|ezequiel|daniel|oseias|joel|amos|obadias|jonas|miqueias|naum|habacuque|sofonias|ageu|zacarias|malaquias|mateus|marcos|lucas|joao|atos|romanos|corintios|galatas|efesios|filipenses|colossenses|tessalonicenses|timoteo|tito|filemom|hebreus|tiago|pedro|judas?|apocalipse)\s+\d+[:.,]\s*\d+|passagem\s+biblica|texto\s+biblico|leitura\s+biblica)\b/.test(t) && t.split(' ').length <= 16) {
+    intencao.tipo = 'biblia'; intencao.confianca = 0.88; return intencao;
+  }
+  /* cordialidade: agradecimentos, elogios, despedidas carinhosas */
+  if (/^(?:muito\s+)?obrigad[oa](\s+mesmo)?|valeu(?:\s+mesmo)?|brigad[ao]|agradecid[oa]|show|perfeito|otimo|excelente|maravilha|sensacional|voce\s+e\s+(demais|incrivel|otima|boa)|boa\s+(sia|assistente)|mandou\s+bem|arra\w+|top\s*demais|massa|bacana|que\s+(legal|bom)|amei|adoro\s+voce|tmj|tamu\s+junto|de\s+nada\s*\??$|por\s+nada/.test(t.replace(/[!?\s]+/g, ' ').trim()) && t.split(' ').length <= 7) {
+    intencao.tipo = 'agradecimento'; intencao.confianca = 0.9; return intencao;
+  }
+  /* personalidade: 'quem é você', 'qual seu nome', 'pra que você serve' */
+  if (t.split(' ').length <= 8 && /\b(quem\s+(e|eh)\s+voce|quem\s+es\s+tu|qual\s+(o\s+)?seu\s+nome|como\s+voce\s+se\s+chama|pra\s+que\s+voce\s+serve|o\s+que\s+voce\s+e|voce\s+e\s+(um\s+|uma\s+)?(robo|ia|inteligencia|humano|pessoa)|voce\s+existe|ta\s+vivo|voce\s+dorme|voce\s+e\s+de\s+verdade)\b/.test(t)) {
+    intencao.tipo = 'quem_sou'; intencao.confianca = 0.92; return intencao;
+  }
+  /* tutoriais: 'como faço pra lançar um dízimo', 'como fecho a semana',
+     'me ensina a imprimir a prestação' — passo a passo, não só apontar tela */
+  if (/^(?:como\s+(?:eu\s+)?(?:faço|faco|faz|lanco|lanço|fecho|imprimo|gero|cadastro|envio|exporto|baixo|confiro|lançar|fechar|imprimir|gerar|cadastrar|enviar|exportar|baixar|conferir)|como\s+é\s+que\s+(?:faz|faço|lanco)|me\s+(?:ensina|explica|mostra)\s+(?:a|como)|me\s+ensina\s+a)\b/.test(t) && t.split(' ').length <= 16) {
+    intencao.tipo = 'tutorial'; intencao.confianca = 0.85; return intencao;
+  }
+
 
   /* bloco 9/10 — comandos de voz e resposta vêm ANTES de cancelar
      ('desfaz', 'para de ler', 'pausa' seriam engolidos como cancelamento) */
@@ -3302,6 +3388,233 @@ function _mesclarContexto(intencao, ctx) {
 }
 
 /* ---------- orquestrador ---------- */
+/* ============ CONHECIMENTO GERAL OFFLINE — executores novos ============ */
+
+/* ---- calculadora natural: avalia expressão em português com segurança ---- */
+function _avaliarExpressao(expr) {
+  let e = _normMath(expr);
+  /* porcentagem primeiro: '15% de 2400' ou '15 por cento de 2400' → (15/100)*2400 */
+  e = e.replace(/(\d[\d.,]*)\s*(?:%|por\s*cento)\s*de\s*(\d[\d.,]*)/g, '(( $1 )/100)*( $2 )');
+  e = e.replace(/(\d[\d.,]*)\s*(?:%|por\s*cento)\s*sobre\s*(\d[\d.,]*)/g, '(( $1 )/100)*( $2 )');
+  e = e.replace(/\bdividido\s+por\b/g, '/').replace(/\bmultiplicado\s+por\b/g, '*');
+  e = e.replace(/\bvezes\b/g, '*').replace(/\bx\b/g, '*');
+  e = e.replace(/\bmais\b/g, '+').replace(/\bmenos\b/g, '-');
+  e = e.replace(/\bsobre\b/g, '/');
+  /* números pt-BR: 1.234,56 → 1234.56 */
+  e = e.replace(/\d[\d.,]*/g, m => {
+    if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(m)) return m.replace(/\./g, '').replace(',', '.');
+    if (/^\d+,\d+$/.test(m)) return m.replace(',', '.');
+    return m;
+  });
+  /* sanitização estrita: só dígitos, operadores, parênteses, pontos e espaços */
+  if (!/^[\d\s+\-*/().,]+$/.test(e)) return { erro: true };
+  if (!/\d/.test(e) || !/[+\-*/]/.test(e)) return { erro: true };
+  try {
+    const val = Function('"use strict"; return (' + e + ')')();
+    if (typeof val !== 'number' || !isFinite(val)) return { erro: true };
+    return { valor: val };
+  } catch (err) { return { erro: true }; }
+}
+function _execCalc(intencao) {
+  const r = _avaliarExpressao(intencao.expr || '');
+  if (r.erro) {
+    return { sucesso: false, tipo: 'indefinido',
+      texto: 'Não consegui calcular essa expressão. Tenta assim: **quanto é 15% de 2400** ou **350 mais 280 menos 90**.',
+      fala: 'Não consegui calcular.', sugestoes: ['quanto é 15% de 2400', '1240 dividido por 5'], tabela: null, grafico: null };
+  }
+  const v = r.valor;
+  const inteiro = Math.abs(v - Math.round(v)) < 1e-9;
+  const txt = v.toLocaleString('pt-BR', inteiro ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+  const exprBonita = String(intencao.expr).trim().replace(/\s+/g, ' ');
+  return { sucesso: true, tipo: 'calculadora',
+    texto: `**${exprBonita}** = **${txt}**`,
+    fala: `Dá ${txt}.`,
+    sugestoes: ['quanto é 10% desse valor', 'agora divide isso por 5'],
+    tabela: null, grafico: null };
+}
+
+/* ---- datas & calendário ---- */
+const _DIAS_SEMANA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+const _FERIADOS_FIXOS = { '01/01': 'Confraternização Universal', '21/04': 'Tiradentes', '01/05': 'Dia do Trabalho', '07/09': 'Independência do Brasil', '12/10': 'Nossa Senhora Aparecida', '02/11': 'Finados', '15/11': 'Proclamação da República', '25/12': 'Natal', '31/12': 'Véspera de ano novo', '24/12': 'Véspera de Natal' };
+function _parseDataBr(t) {
+  let m = t.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+  if (m) return { dia: +m[1], mes: +m[2], ano: m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : null };
+  m = t.match(/(\d{1,2})\s+(?:de\s+)?(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+(?:de\s+)?(\d{4}))?/);
+  if (m) {
+    const mi = MESES.findIndex(x => _norm(x) === _norm(m[2]));
+    if (mi >= 0) return { dia: +m[1], mes: mi + 1, ano: m[3] ? +m[3] : null };
+  }
+  return null;
+}
+function _execDataInfo(intencao) {
+  const t = _norm(intencao.pergunta);
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  if (/que (dia|data) (e|eh) hoje|data de hoje/.test(t)) {
+    const s = `${hoje.toLocaleDateString('pt-BR')} — ${_DIAS_SEMANA[hoje.getDay()]}`;
+    return { sucesso: true, tipo: 'data_info', texto: `Hoje é **${s}**, semana ${Math.min(5, Math.ceil(hoje.getDate() / 7))} do mês.`, fala: s, tabela: null, grafico: null };
+  }
+  const alvoNome = Object.entries(_FERIADOS_FIXOS).find(([k, v]) => t.includes(_norm(v).split('(')[0].trim()));
+  let alvo = null, rotulo = '';
+  if (/natal/.test(t) && !/\d/.test(t)) { alvo = { dia: 25, mes: 12, ano: null }; rotulo = 'o Natal'; }
+  else if (/ano novo|virada|reveillon|ano-novo/.test(t)) { alvo = { dia: 1, mes: 1, ano: null }; rotulo = 'o ano novo'; }
+  else if (/fim do ano|final do ano|acaba o ano|termino do ano/.test(t)) { alvo = { dia: 31, mes: 12, ano: null }; rotulo = 'o fim do ano'; }
+  else if (/pascoa/.test(t)) { alvo = { dia: 5, mes: 4, ano: null }; rotulo = 'a Páscoa (domingo, data aproximada — varia a cada ano)'; }
+  else if (/carnaval/.test(t)) { alvo = { dia: 17, mes: 2, ano: null }; rotulo = 'o Carnaval (data aproximada — varia a cada ano)'; }
+  else if (/dia das maes/.test(t)) { alvo = { dia: 10, mes: 5, ano: null }; rotulo = 'o Dia das Mães (2º domingo de maio, aproximado)'; }
+  else if (/dia dos pais/.test(t)) { alvo = { dia: 9, mes: 8, ano: null }; rotulo = 'o Dia dos Pais (2º domingo de agosto, aproximado)'; }
+  else if (alvoNome) { const [dd, mm] = alvoNome[0].split('/').map(Number); alvo = { dia: dd, mes: mm, ano: null }; rotulo = alvoNome[1]; }
+  else alvo = _parseDataBr(t);
+  if (!alvo) {
+    return { sucesso: false, tipo: 'indefinido',
+      texto: 'Me diz a data que você quer — tipo **que dia da semana cai 25/12** ou **quantos dias faltam pro natal**.',
+      fala: 'Me diz a data.', sugestoes: ['que dia da semana cai 25/12', 'quantos dias faltam pro natal'], tabela: null, grafico: null };
+  }
+  let ano = alvo.ano || hoje.getFullYear();
+  let dt = new Date(ano, alvo.mes - 1, alvo.dia);
+  if (!alvo.ano && dt < hoje) { dt = new Date(ano + 1, alvo.mes - 1, alvo.dia); ano = ano + 1; }
+  const dataBr = `${String(alvo.dia).padStart(2, '0')}/${String(alvo.mes).padStart(2, '0')}/${ano}`;
+  const diaSem = _DIAS_SEMANA[dt.getDay()];
+  const diffDias = Math.round((dt - hoje) / 864e5);
+  const partes = [`**${dataBr}** cai numa **${diaSem}**`];
+  let fala = `${dataBr} cai numa ${diaSem}.`;
+  if (diffDias === 0) { partes.push('— é **hoje**!'); fala = `É hoje — ${diaSem}.`; }
+  else if (diffDias > 0) { partes.push(`— faltam **${diffDias} dias**`); fala += ` Faltam ${diffDias} dias.`; }
+  if (rotulo) partes.push(`(${rotulo})`);
+  return { sucesso: true, tipo: 'data_info',
+    texto: partes.join(' '), fala,
+    sugestoes: ['que dia é hoje', 'quantos dias faltam pra virada'], tabela: null, grafico: null };
+}
+
+/* ---- bíblia offline: referências pedidas + temas ---- */
+const BIBLIA_REFS = {
+  'malaquias 3:10': 'Trazei todos os dízimos à casa do tesouro, para que haja mantimento na minha casa, e depois fazei prova de mim — diz o Senhor dos Exércitos — se eu não vos abrir as janelas do céu, e não derramar sobre vós uma bênção tal, que dela vos advenha a maior abastança.',
+  'malaquias 3:8': 'Roubará o homem a Deus? Todavia vós me roubais, e dizeis: Em que te roubamos? Nos dízimos e nas ofertas alçadas.',
+  'joao 3:16': 'Porque Deus amou o mundo de tal maneira que deu o seu Filho unigênito, para que todo aquele que nele crê não pereça, mas tenha a vida eterna.',
+  'salmos 23:1': 'O Senhor é o meu pastor; nada me faltará.',
+  'salmos 91:1': 'Aquele que habita no esconderijo do Altíssimo, à sombra do Onipotente descansará.',
+  'proverbios 3:9': 'Honra ao Senhor com os teus bens, e com a primeira parte de todos os teus ganhos.',
+  'proverbios 3:10': 'E se encherão os teus celeiros abundantemente, e transbordarão de mosto os teus lagares.',
+  'mateus 6:33': 'Mas buscai primeiro o Reino de Deus, e a sua justiça, e todas essas coisas vos serão acrescentadas.',
+  'mateus 6:21': 'Porque onde estiver o teu tesouro, aí estará também o teu coração.',
+  'filipenses 4:13': 'Posso todas as coisas naquele que me fortalece.',
+  'filipenses 4:19': 'E o meu Deus, segundo as suas riquezas, suprirá todas as vossas necessidades em glória, por Cristo Jesus.',
+  '2corintios 9:7': 'Cada um contribua segundo propôs no seu coração; não com tristeza, ou por necessidade; porque Deus ama ao que dá com alegria.',
+  '2corintios 9:6': 'E digo isto: Que o que semeia pouco, pouco também ceifará; e o que semeia em abundância, em abundância ceifará.',
+  'lucas 16:10': 'Quem é fiel no mínimo, também é fiel no muito; quem é injusto no mínimo, também é injusto no muito.',
+  'salmos 1:1': 'Bem-aventurado o homem que não anda segundo o conselho dos ímpios, nem se detém no caminho dos pecadores, nem se assenta na roda dos escarnecedores.',
+  'josué 1:9': 'Não te mandei eu? Esforça-te, e tem bom ânimo; não temas, nem te espantes; porque o Senhor teu Deus é contigo, por onde quer que andares.',
+  'isaias 40:31': 'Mas os que esperam no Senhor renovarão as forças, subirão com asas como águias; correrão, e não se cansarão; caminharão, e não se fatigarão.',
+  'jeremias 29:11': 'Porque eu bem sei os pensamentos que penso de vós — diz o Senhor — pensamentos de paz, e não de mal, para vos dar o fim que esperais.',
+  'hebreus 11:1': 'Ora, a fé é o firme fundamento das coisas que se esperam, e a prova das coisas que se não veem.',
+  'romanos 8:28': 'E sabemos que todas as coisas contribuem juntamente para o bem daqueles que amam a Deus, daqueles que são chamados segundo o seu propósito.',
+  'salmos 37:5': 'Entrega o teu caminho ao Senhor; confia nele, e ele tudo fará.',
+  'proverbios 21:5': 'Os pensamentos do diligente tendem só para a abundância, mas os de todo o apressado, tão-somente para a pobreza.',
+  '1corintios 14:40': 'Mas tudo seja feito com decência e ordem.',
+  '1pedro 4:10': 'Cada um administre aos outros o dom como o recebeu, como bons despenseiros da multiforme graça de Deus.',
+  'genesis 28:22': 'E de tudo quanto me deres, certamente te darei o dízimo.',
+  'levitico 27:30': 'Também todas as primícias da terra, do grão e do fruto das árvores, são do Senhor; santos são ao Senhor.',
+};
+const BIBLIA_TEMAS = {
+  dizimo: ['malaquias 3:10', 'malaquias 3:8', 'genesis 28:22', 'levitico 27:30'],
+  oferta: ['2corintios 9:7', '2corintios 9:6', 'proverbios 3:9'],
+  gratidao: ['salmos 37:5', 'filipenses 4:19', 'mateus 6:33'],
+  fe: ['hebreus 11:1', 'isaias 40:31', 'filipenses 4:13'],
+  protecao: ['salmos 91:1', 'salmos 23:1', 'josué 1:9'],
+  direcao: ['proverbios 3:9', 'salmos 37:5', 'mateus 6:33'],
+  trabalho: ['proverbios 21:5', '1corintios 14:40'],
+  esperanca: ['jeremias 29:11', 'isaias 40:31'],
+  fidelidade: ['lucas 16:10', '1pedro 4:10', 'malaquias 3:10'],
+  mordomia: ['1pedro 4:10', 'lucas 16:10', 'mateus 6:21'],
+  prosperidade: ['proverbios 3:9', 'proverbios 3:10', 'malaquias 3:10'],
+};
+const _rotuloRef = ref => {
+  const m = ref.match(/^(.+?)\s+(\d+):(\d+)$/);
+  if (!m) return ref;
+  const livros = { joao: 'João', salmos: 'Salmos', malaquias: 'Malaquias', proverbios: 'Provérbios', mateus: 'Mateus', filipenses: 'Filipenses', lucas: 'Lucas', josué: 'Josué', isaias: 'Isaías', jeremias: 'Jeremias', hebreus: 'Hebreus', romanos: 'Romanos', genesis: 'Gênesis', levitico: 'Levítico', '1corintios': '1 Coríntios', '2corintios': '2 Coríntios', '1pedro': '1 Pedro' };
+  return `${livros[m[1]] || m[1]} ${m[2]}:${m[3]}`;
+};
+function _execBiblia(intencao) {
+  const t = _norm(intencao.pergunta);
+  let ref = null;
+  const mRef = t.match(/((?:[12]\s*(?:corintios|pedro|tessalonicenses|timoteo|samuel|reis|cronicas)|genesis|exodo|levitico|numeros|deuteronomio|josue|juizes|rute|esdras|neemias|ester|salmos?|proverbios|eclesiastes|isaias|jeremias|ezequiel|daniel|oseias|joel|amos|jonas|miqueias|naum|habacuque|sofonias|ageu|zacarias|malaquias|mateus|marcos|lucas|joao|atos|romanos|galatas|efesios|filipenses|colossenses|tito|filemom|hebreus|tiago|judas|apocalipse))\s+(\d+)(?:[:.,]\s*(\d+))?/);
+  if (mRef) {
+    const livro = mRef[1].replace(/\s+/g, '');
+    const cap = mRef[2], vers = mRef[3] || '1';
+    ref = `${livro} ${cap}:${vers}`;
+  }
+  if (ref && BIBLIA_REFS[ref]) {
+    return { sucesso: true, tipo: 'biblia',
+      texto: `**${_rotuloRef(ref)}** — "${BIBLIA_REFS[ref]}"`,
+      fala: BIBLIA_REFS[ref],
+      sugestoes: ['versículo sobre dízimo', 'versículo sobre fé'], tabela: null, grafico: null };
+  }
+  if (ref) {
+    return { sucesso: true, tipo: 'biblia',
+      texto: `**${_rotuloRef(ref)}** ainda não está na minha base offline — ela é enxuta por enquanto. Mas posso te dar versículos por **tema**: dízimo, fé, gratidão, proteção, direção…`,
+      fala: 'Essa referência ainda não está na minha base — tenta por tema.',
+      sugestoes: ['versículo sobre proteção', 'versículo sobre gratidão'], tabela: null, grafico: null };
+  }
+  const tema = Object.keys(BIBLIA_TEMAS).find(k => t.includes(k) || t.includes(k + 's') || (k === 'dizimo' && /dizim/.test(t)) || (k === 'fe' && /\bfé\b/.test(intencao.pergunta.toLowerCase())));
+  if (tema || /versiculo|palavra|biblia/.test(t)) {
+    const pool = BIBLIA_TEMAS[tema] || Object.values(BIBLIA_TEMAS).flat();
+    const pick = pool[(new Date().getDate() + new Date().getMinutes()) % pool.length];
+    const extra = tema ? '' : ' Se quiser um tema específico: dízimo, fé, gratidão, proteção, direção, esperança, fidelidade, mordomia…';
+    return { sucesso: true, tipo: 'biblia',
+      texto: `**${_rotuloRef(pick)}** — "${BIBLIA_REFS[pick]}"${extra}`,
+      fala: BIBLIA_REFS[pick],
+      sugestoes: ['versículo sobre dízimo', 'outro versículo'], tabela: null, grafico: null };
+  }
+  return { sucesso: false, tipo: 'indefinido', texto: 'Pede assim: **o que diz Malaquias 3:10** ou **versículo sobre fé**.', fala: 'Pede uma referência ou um tema.', tabela: null, grafico: null };
+}
+
+/* ---- cordialidade ---- */
+function _execQuemSou() {
+  const txt = `Sou o **${SIA_NOME}** — o assistente do SGE. Fui feito pra conversar sobre o caixa do campo (ofertas, dízimos, contas, saldos, extratos), ajudar com o app (te ensino os fluxos passo a passo), e agora também calculo, conto datas, leio versículos e entendo mesmo com erro de digitação. Não pesquiso na internet — meu mundo é o SGE e o que já trago comigo.`;
+  return { sucesso: true, tipo: 'saudacao', texto: txt, fala: `Sou o ${SIA_NOME}, o assistente do SGE.`,
+    sugestoes: ['o que você sabe fazer', 'me dá um versículo', 'me ensina a fechar a semana'], tabela: null, grafico: null };
+}
+
+function _execAgradecimento() {
+  const h = new Date().getHours();
+  const pool = [
+    'Por nada! Tô aqui sempre que precisar.',
+    'Imagina! Qualquer coisa é só chamar.',
+    'Disponha — pra isso eu existo.',
+    'De nada! Bom trabalho por aí.',
+    'Sempre às ordens. Pode contar comigo.',
+  ];
+  const txt = pool[(h + new Date().getMinutes()) % pool.length];
+  return { sucesso: true, tipo: 'saudacao', texto: txt, fala: txt,
+    sugestoes: ['o que você sabe fazer', 'me dá um versículo'], tabela: null, grafico: null };
+}
+
+/* ---- tutoriais: passo a passo dos fluxos principais ---- */
+const TUTORIAIS = [
+  { re: /lanc\w*\s+(um\s+)?(o\s+)?dizimo|lancar\s+dizimo|lancamento\s+de\s+dizimo/, titulo: 'Lançar o dízimo de um irmão', passos: ['Abra **Dizimistas** no menu', 'Toque em **Lançamentos Semanais**', 'Escolha a semana e a congregação', 'Toque na célula do irmão e digite o valor', 'Salve — a grade recalcula os totais sozinha'], ui: 'lancamentos semanais' },
+  { re: /fech\w*\s+(a\s+|o\s+)?semana|fechamento\s+semanal|envia\w*\s+(o\s+)?caixa/, titulo: 'Fechar a semana (envio de caixa)', passos: ['Abra **Financeiro** → **Envio de Caixa**', 'Confira os lançamentos da semana', 'Toque em **Fechar e Enviar**', 'A central confere na Conferência de Caixa'], ui: 'envio de caixa' },
+  { re: /imprim\w*\s+(a\s+)?prestacao|prestacao\s+convencional/, titulo: 'Imprimir a Prestação Convencional', passos: ['Abra **Financeiro** → **Prestação Convencional**', 'Escolha o mês', 'Toque em **Impressão de Relatórios**', 'Marque os relatórios desejados e gere a prévia em PDF'], ui: 'prestacao convencional' },
+  { re: /lanc\w*\s+(uma\s+)?(a\s+)?despesa|lancar\s+saida|lancar\s+conta/, titulo: 'Lançar uma despesa/saída', passos: ['Abra **Financeiro** → **Envio de Caixa**', 'Na semana aberta, seção de saídas', 'Escolha a rubrica, descreva e informe o valor', 'Confirme o lançamento'], ui: 'envio de caixa' },
+  { re: /cadastr\w*\s+(um\s+)?dizimista|cadastro\s+de\s+dizimista/, titulo: 'Cadastrar um dizimista', passos: ['Abra **Dizimistas** → **Rol de Dizimistas**', 'Toque em **Novo dizimista**', 'Preencha nome, congregação e dados', 'Salve — ele já aparece na grade de lançamentos'], ui: 'rol de dizimistas' },
+  { re: /quem\s+(parou|deixou)\s+de\s+dizimar|ve\w+\s+quem\s+nao\s+dizim/, titulo: 'Ver quem parou de dizimar', passos: ['Abra **Dizimistas** → **Análise de Dizimistas**', 'Use o filtro de fidelidade/evasão', 'Ou me pergunte direto: *quem parou de dizimar*'], ui: 'analise de dizimistas' },
+];
+function _execTutorial(intencao) {
+  const t = _norm(intencao.pergunta);
+  const tut = TUTORIAIS.find(x => x.re.test(t));
+  if (!tut) {
+    return { sucesso: true, tipo: 'tutorial',
+      texto: 'Posso te ensinar os fluxos principais passo a passo. É só pedir, por exemplo:',
+      fala: 'Pede um fluxo que eu te ensino.',
+      sugestoes: ['como faço pra lançar um dízimo', 'como fecho a semana', 'como imprimo a prestação', 'como cadastro um dizimista'],
+      tabela: null, grafico: null };
+  }
+  const passosTxt = tut.passos.map((p, i) => `${i + 1}. ${p}`).join('\n');
+  return { sucesso: true, tipo: 'tutorial',
+    texto: `**${tut.titulo}**\n${passosTxt}`,
+    fala: `${tut.titulo}: ${tut.passos[0]}. O passo a passo completo tá na tela.`,
+    sugestoes: [`abre ${tut.ui}`, 'o que você sabe fazer'],
+    tabela: null, grafico: null };
+}
+
 async function perguntar(texto) {
   /* 61. restaura o contexto persistido na primeira pergunta da sessão */
   if (!SIA_CTX._restaurado) { SIA_CTX._restaurado = true; _ctxRestaurar(); }
@@ -3361,6 +3674,12 @@ async function perguntar(texto) {
         return perguntar(anterior.pergunta);
       }
     }
+    else if (intencao.tipo === 'calculadora') resposta = _execCalc(intencao);
+    else if (intencao.tipo === 'data_info') resposta = _execDataInfo(intencao);
+    else if (intencao.tipo === 'biblia') resposta = _execBiblia(intencao);
+    else if (intencao.tipo === 'agradecimento') resposta = _execAgradecimento();
+    else if (intencao.tipo === 'quem_sou') resposta = _execQuemSou();
+    else if (intencao.tipo === 'tutorial') resposta = _execTutorial(intencao);
     else if (intencao.tipo === 'capacidades') resposta = _execCapacidades();
     else if (intencao.tipo === 'exemplo') resposta = _execExemplo();
     else if (intencao.tipo === 'recap') resposta = _execRecap();
@@ -3689,9 +4008,36 @@ function siaAbrir() {
   _initMic();
   if (!_uiPronta) {
     _uiPronta = true;
-    _addMsg({ sucesso: true, tipo: 'saudacao',
-      texto: `Olá${_nomeUsuario() ? ', ' + _nomeUsuario() : ''}! Sou o **${SIA_NOME}**. Pergunte sobre ofertas, dízimos, contas, extratos, fidelidade de um irmão ou membros — posso seguir a conversa ("e em outubro?", "e os dízimos?").` });
+    _addMsg({ sucesso: true, tipo: 'saudacao', texto: _saudacaoProativa() });
   }
+}
+
+/* Bloco 3 — saudação proativa: varia pelo horário, traz o contexto do dia
+   (data, dia da semana, posição no fechamento do caixa) e convida a testar
+   os recursos novos. Leve e determinística — não depende de rede. */
+function _saudacaoProativa() {
+  const agora = new Date();
+  const h = agora.getHours();
+  const saud = h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  const nome = _nomeUsuario();
+  const diasSem = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
+  const MESES_NOME = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  const diaSem = diasSem[agora.getDay()];
+  const dataTxt = `${diaSem}, ${agora.getDate()} de ${MESES_NOME[agora.getMonth()]}`;
+  /* posição na semana do caixa: as semanas fecham no domingo */
+  let semana = 1, d = new Date(agora.getFullYear(), agora.getMonth(), 1);
+  let domingos = 0;
+  const cursor = new Date(d);
+  while (cursor <= agora) {
+    if (cursor.getDay() === 0) domingos++;
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  semana = Math.min(5, domingos + (agora.getDay() === 0 ? 0 : 1));
+  let contextoCaixa = '';
+  if (agora.getDay() === 0) contextoCaixa = `Hoje fecha a **semana ${semana}** do caixa — dia de conferir os envios.`;
+  else if (agora.getDay() === 6) contextoCaixa = `Amanhã fecha a **semana ${semana}** do caixa.`;
+  else if (agora.getDay() >= 4) contextoCaixa = `A **semana ${semana}** do caixa fecha domingo.`;
+  return `${saud}${nome ? ', ' + nome : ''}! Hoje é ${dataTxt}.${contextoCaixa ? '\n' + contextoCaixa : ''}\nPosso seguir a conversa ("e em outubro?"), calcular ("quanto é 15% de 2400"), falar de datas, ler versículos e entender mesmo com erro de digitação. É só perguntar.`;
 }
 
 /* aquece o cache em segundo plano pra primeira resposta sair rápida */
@@ -3715,7 +4061,40 @@ function _addMsg(resp, ehUser) {
   wrap.className = 'sia-msg' + (ehUser ? ' sia-user' : '');
   const b = document.createElement('div');
   b.className = 'sia-bolha';
-  b.innerHTML = _md(typeof resp === 'string' ? resp : resp.texto);
+  /* typewriter: respostas curtas da SIA aparecem como se ela estivesse
+     escrevendo — sensação de conversa. Toque na bolha revela tudo de uma vez.
+     Textos longos, do usuário ou strings simples entram direto. */
+  const textoPlano = typeof resp === 'string' ? resp : String(resp.texto || '');
+  const ehSIA = !ehUser && typeof resp !== 'string';
+  const usaTw = ehSIA && textoPlano.length > 0 && textoPlano.length <= 340;
+  /* o texto vive num span próprio — o typewriter reescreve só o span e
+     nunca destrói os elementos ricos (tabela/gráfico/chips) irmãos */
+  const spanTxt = document.createElement('span');
+  spanTxt.className = 'sia-txt';
+  b.appendChild(spanTxt);
+  if (!usaTw) {
+    spanTxt.innerHTML = _md(typeof resp === 'string' ? resp : resp.texto);
+  } else {
+    const plano = textoPlano.replace(/\*\*/g, '').replace(/_/g, '');
+    let pos = 0, cancelado = false;
+    const passo = Math.max(2, Math.round(plano.length / 90));
+    const finalizar = () => {
+      if (cancelado) return; cancelado = true;
+      spanTxt.innerHTML = _md(resp.texto);
+      spanTxt._twPronto = true;
+    };
+    b.style.cursor = 'pointer';
+    b.addEventListener('click', () => { if (!spanTxt._twPronto) finalizar(); });
+    const tick = () => {
+      if (cancelado) return;
+      pos = Math.min(plano.length, pos + passo);
+      spanTxt.textContent = plano.slice(0, pos) + (pos < plano.length ? '▍' : '');
+      box.scrollTop = box.scrollHeight;
+      if (pos < plano.length) setTimeout(tick, 14);
+      else finalizar();
+    };
+    setTimeout(tick, 60);
+  }
   if (!ehUser && resp && resp.tabela && resp.tabela.linhas?.length) {
     const tb = document.createElement('table'); tb.className = 'sia-tab';
     tb.innerHTML = '<thead><tr>' + resp.tabela.colunas.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>' +
