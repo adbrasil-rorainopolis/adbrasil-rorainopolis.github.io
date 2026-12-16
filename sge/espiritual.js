@@ -35,7 +35,37 @@ const ESP_METRICAS = [
   ['cerimonias', 'Cerimônias', 'fa-ring', '#e879f9', r => _som(r, ['cer_bodas','cer_anivers15','cer_noivados','cer_casamentos','cer_apres_criancas','cer_obitos'])],
   ['doacoes', 'Doações', 'fa-gift', '#f97316', r => _som(r, ['doa_cestas','doa_roupas','doa_reformas','doa_casas'])],
 ];
-const ESP = { meses: [], selMes: 'todos', selInd: 'cultos', formato: 'bar', grafico: null, carregou: false, carregando: false };
+const ESP = { meses: [], selMes: 'todos', selInd: 'cultos', formato: 'bar', grafico: null, carregou: false, carregando: false, view: 'campo' };
+
+/* ============ FICHAS — 41 congregações + Campo + 5 pastores de conselho ============
+   As 47 fichas compartilham os mesmos 53 campos de ESP_GRUPOS. Persistem no
+   store app_config.sge_esp_congregacoes_v1 ({ "AAAA-MM": { nome: {conselho,...} } }),
+   o mesmo lido pelo desktop. "Campo Rorainópolis" é a ficha do campo todo e os
+   "Pastor do Conselho N" cobrem os movimentos do conselho (vigílias, cruzadas). */
+const ESP_CONS_MAP = {
+  'Conselho 1': ['Sede', 'Filadélfia', 'P.P - Cidade Nova', 'Vicinal 06 - Monte Sinai', 'P.P. - Vicinal Pesqueiro', 'P.P. - BR 174 - El Shaday', 'Vicinal 11 - Nova Canaã', 'Vicinal 11 - Monte Moriá'],
+  'Conselho 2': ['Nova Aliança', 'Jesus é Rei', 'P.P. Vicinal 25 - Videira', 'Vicinal 13 - Galileia', 'P.P. - Vicinal 41 - Ebenezer', 'Vicinal 42 - Manancial', 'Vicinal 43 - Leão de Judá', 'Vicinal 44 - Atos 2'],
+  'Conselho 3': ['Monte Carmelo', 'Maranata', 'Boa Esperança', 'P.P. - Vicinal 02 - Anauá', 'Vicinal 34 - Monte Gerezim', 'P.P. - Vicinal 04 - Monte Sião', 'Vicinal 09 - Monte Horebe', 'P.P. - BR 174 - Nova Jerusalem'],
+  'Conselho 4': ['Novo Horizonte', 'Jardim Floresta', 'Park das Orquídeas', 'P.P. - Bairro dos Trabalhadores', 'Vicinal 19 - Lirios dos Vales', 'Vicinal 10 - Betel', 'Vicinal 10 - Peniel', 'Vicinal 12 - Getsêmani', 'Vicinal 14 - Deus é Fiel'],
+  'Conselho 5': ['Rosa de Saron', 'Novo Éden', 'El Dourado', 'P.P. - Chacaras União', 'P.P - Vicinal 01 - Só o Senhor é Deus', 'Vicinal 01 - Monte das Oliveiras', 'Vicinal 03 - Monte Hermom', 'P.P. - Vicinal 05 - Deus Forte'],
+};
+const ESP_CONSELHOS = Object.keys(ESP_CONS_MAP);
+/* Ordem da fila de lançamento: Campo, depois Pastor + congregações de cada conselho. */
+const ESP_FICHAS = [
+  { nome: 'Campo Rorainópolis', conselho: 'Campo', tipo: 'campo' },
+  ...ESP_CONSELHOS.flatMap(c => [
+    { nome: `Pastor do ${c}`, conselho: c, tipo: 'pastor' },
+    ...ESP_CONS_MAP[c].map(n => ({ nome: n, conselho: c, tipo: 'cong' })),
+  ]),
+];
+const _espChaves = ESP_GRUPOS.flatMap(g => g.c.map(c => c[0]));
+const ESPC = { dados: {}, carregou: false, carregando: false, idx: 0, mesKey: '', salvando: false };
+const _espcKey = (ano, mm) => `${ano}-${String(mm).padStart(2, '0')}`;
+const _espcRec = nome => (ESPC.dados[ESPC.mesKey] || {})[nome] || {};
+const _espcTot = nome => _espChaves.reduce((t, k) => t + (+_espcRec(nome)[k] || 0), 0);
+const _espcTotGrupo = (g, nome) => g.c.reduce((t, [k]) => t + (+_espcRec(nome)[k] || 0), 0);
+const _espcTotCampo = () => ESP_FICHAS.reduce((t, f) => t + _espcTot(f.nome), 0);
+const _espcLancadas = () => ESP_FICHAS.filter(f => _espcTot(f.nome) > 0).length;
 
 function espPodeEditar(){
   if (sgeEhAdmin()) return true;
@@ -67,8 +97,14 @@ window.renderSecretaria = function(){
       <button onclick="ajudaAbrir('secretaria')" title="Como usar — ajuda do módulo" class="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer shrink-0 text-[13px] font-extrabold" style="border-color:var(--border-color);color:var(--color-primary)" >?</button>
       <button onclick="espCarregar(true)" class="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer shrink-0" style="border-color:var(--border-color);color:var(--text-muted)" title="Atualizar"><i class="fa-solid fa-rotate"></i></button>
       <button onclick="mudarVisao('dashboard')" class="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer shrink-0" style="border-color:var(--border-color);color:var(--text-muted)"><i class="fa-solid fa-arrow-left"></i></button>
-      ${espPodeEditar() ? `<button onclick="espAbrirForm()" class="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer shrink-0 text-white" style="background:var(--color-primary)" title="Lançar mês"><i class="fa-solid fa-plus"></i></button>` : ''}
+      ${espPodeEditar() ? `<button id="esp-btn-novo" onclick="espAbrirForm()" class="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer shrink-0 text-white" style="background:var(--color-primary)" title="Lançar mês"><i class="fa-solid fa-plus"></i></button>` : ''}
     </div>
+    <div class="flex gap-1.5 mb-3">
+      <button id="esp-view-btn-campo" onclick="espView('campo')" class="flex-1 py-2 rounded-xl text-[11px] font-extrabold cursor-pointer" style="background:var(--color-primary);color:#fff"><i class="fa-solid fa-chart-column mr-1"></i>Campo</button>
+      <button id="esp-view-btn-ficha" onclick="espView('ficha')" class="flex-1 py-2 rounded-xl text-[11px] font-extrabold cursor-pointer" style="background:var(--bg-input);color:var(--text-muted)"><i class="fa-solid fa-file-pen mr-1"></i>Fichas</button>
+    </div>
+    <div id="esp-view-campo">
+    <div id="espm-prog"></div>
     <div id="espm-meses" class="flex gap-1.5 overflow-x-auto pb-1 mb-3" style="scrollbar-width:none"></div>
     <div id="espm-kpis" class="grid grid-cols-3 gap-1.5 mb-3"></div>
     <div class="rounded-2xl border p-3 mb-3" style="background:var(--bg-card);border-color:var(--border-color)">
@@ -88,6 +124,8 @@ window.renderSecretaria = function(){
       <p class="text-[9px] font-extrabold uppercase tracking-wide opacity-60 mb-2">Meses lançados</p>
       <div id="espm-tabela" class="space-y-1.5"></div>
     </div>
+    </div>
+    <div id="esp-view-ficha" class="hidden"></div>
     <div id="espm-ajuda" class="hidden fixed inset-0 z-[80] items-center justify-center p-5" style="background:rgba(0,0,0,.78);display:none">
       <div class="rounded-2xl w-full max-w-[430px] max-h-[85vh] flex flex-col" style="background:var(--bg-card);border:1px solid var(--border-color)">
         <div class="flex items-center gap-2 px-4 py-3 border-b shrink-0" style="border-color:var(--border-color)">
@@ -165,7 +203,30 @@ window.espCarregar = async function(forcar){
     toast(e.message || 'Falha ao carregar.');
     if (kb) kb.innerHTML = `<div class="col-span-3 rounded-xl border p-6 text-center" style="border-color:var(--border-color)"><p class="text-[11px] opacity-60">${e.message || 'Sem conexão com a nuvem.'}</p></div>`;
   } finally { ESP.carregando = false; }
+  // Banner de progresso do mês — alimenta o topo do panorama (background)
+  if (espPodeEditar() && !ESPC.carregou && !ESPC.carregando) espcCarregar();
 };
+
+/* Banner "Lançamento do mês" no topo do panorama: X/47 fichas + atalho. */
+function espcBanner(){
+  const elb = el('espm-prog');
+  if (!elb || !espPodeEditar() || !ESPC.carregou) { if (elb) elb.innerHTML = ''; return; }
+  const h = new Date();
+  const mk = _espcKey(h.getFullYear(), h.getMonth() + 1);
+  const dd = ESPC.dados[mk] || {};
+  const lanc = ESP_FICHAS.filter(f => _espChaves.some(k => +(dd[f.nome] || {})[k] > 0)).length;
+  const tot = ESP_FICHAS.reduce((t, f) => t + _espChaves.reduce((x, k) => x + (+((dd[f.nome] || {})[k]) || 0), 0), 0);
+  const completo = lanc === ESP_FICHAS.length;
+  elb.innerHTML = `<div class="rounded-2xl border p-3 mb-3 flex items-center gap-3 cursor-pointer" style="background:var(--bg-card);border-color:${completo ? 'rgba(34,197,94,.4)' : 'var(--border-color)'}" onclick="espView('ficha')">
+    <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background:${completo ? 'rgba(34,197,94,.15)' : 'rgba(217,119,6,.12)'}">
+      <i class="fa-solid ${completo ? 'fa-circle-check text-emerald-500' : 'fa-file-pen'} text-sm" style="color:${completo ? '' : 'var(--color-primary)'}"></i></div>
+    <div class="flex-1 min-w-0">
+      <p class="text-[11px] font-extrabold">Lançamento de ${ESP_MESES[h.getMonth()]}</p>
+      <p class="text-[9px]" style="color:var(--text-muted)">${completo ? `Completo — ${tot} registros consolidados` : `${lanc} de ${ESP_FICHAS.length} fichas lançadas · toque pra continuar`}</p>
+    </div>
+    <i class="fa-solid fa-chevron-right text-[10px] opacity-40"></i>
+  </div>`;
+}
 
 function _espFiltrados(){
   if (ESP.selMes === 'todos') return ESP.meses;
@@ -470,6 +531,207 @@ window.espSelAnoForm = function(y){
     c.style.color = sel ? '#fff' : 'var(--text-muted)';
     c.style.borderColor = sel ? 'transparent' : 'var(--border-color)';
   });
+};
+
+/* ============ VISÃO FICHA — lançamento corrido por congregação/pastor ============ */
+window.espView = function(v){
+  ESP.view = v;
+  const vc = el('esp-view-campo'), vf = el('esp-view-ficha');
+  if (vc) vc.classList.toggle('hidden', v === 'ficha');
+  if (vf) vf.classList.toggle('hidden', v !== 'ficha');
+  const bc = el('esp-view-btn-campo'), bf = el('esp-view-btn-ficha');
+  const on = 'background:var(--color-primary);color:#fff', off = 'background:var(--bg-input);color:var(--text-muted)';
+  if (bc) bc.style.cssText = v === 'campo' ? on : off;
+  if (bf) bf.style.cssText = v === 'ficha' ? on : off;
+  const bn = el('esp-btn-novo');
+  if (bn) bn.style.display = v === 'ficha' ? 'none' : '';
+  if (v === 'ficha') espcCarregar();
+};
+
+window.espcCarregar = async function(forcar){
+  if (ESPC.carregando) return;
+  if (!ESPC.mesKey) {
+    const h = new Date();
+    ESPC.mesKey = _espcKey(h.getFullYear(), h.getMonth() + 1);
+  }
+  if (ESPC.carregou && !forcar) { espcRender(); return; }
+  ESPC.carregando = true;
+  const vf = el('esp-view-ficha');
+  if (vf && !Object.keys(ESPC.dados).length)
+    vf.innerHTML = `<div class="rounded-2xl border p-8 text-center" style="border-color:var(--border-color)">
+      <i class="fa-solid fa-circle-notch fa-spin text-lg opacity-40 mb-2 block"></i>
+      <p class="text-[10px] opacity-50">Carregando fichas…</p></div>`;
+  try {
+    const r = await api('listar_esp_congregacoes', {}, sessao()?.token);
+    if (!r?.ok) { toast(r?.erro || 'Falha ao carregar fichas.'); ESPC.carregando = false; return; }
+    ESPC.dados = r.dados || {};
+    ESPC.carregou = true;
+    espcRender();
+  } catch(e) { toast(e.message || 'Sem conexão com a nuvem.'); }
+  finally { ESPC.carregando = false; }
+  espcBanner();
+};
+
+window.espcNavMes = function(d){
+  const [a, m] = ESPC.mesKey.split('-').map(Number);
+  const dt = new Date(a, m - 1 + d, 1);
+  ESPC.mesKey = _espcKey(dt.getFullYear(), dt.getMonth() + 1);
+  ESPC.idx = 0;
+  espcRender();
+};
+window.espcNavCong = function(d){ espcIrCong((ESPC.idx + d + ESP_FICHAS.length) % ESP_FICHAS.length); };
+window.espcIrCong = function(i){ ESPC.idx = i; espcRender(); };
+
+window.espcRender = function(){
+  const vf = el('esp-view-ficha');
+  if (!vf) return;
+  const podeEdit = espPodeEditar();
+  const [ano, mm] = ESPC.mesKey.split('-');
+  const f = ESP_FICHAS[ESPC.idx];
+  const rec = _espcRec(f.nome);
+  const tot = _espcTot(f.nome);
+  const lancadas = _espcLancadas();
+  // Lista rápida (sheet) para pular de congregação
+  const lista = [
+    { rot: 'CAMPO', itens: [ESP_FICHAS[0]] },
+    { rot: 'PASTORES DE CONSELHO', itens: ESP_FICHAS.filter(x => x.tipo === 'pastor') },
+    ...ESP_CONSELHOS.map(c => ({ rot: c.toUpperCase(), itens: ESP_CONS_MAP[c].map(n => ({ nome: n, conselho: c, tipo: 'cong' })) })),
+  ];
+  vf.innerHTML = `
+    <div class="flex items-center gap-1.5 mb-2.5">
+      <button onclick="espcNavMes(-1)" class="w-9 h-9 rounded-xl border text-xs cursor-pointer shrink-0" style="border-color:var(--border-color);color:var(--text-muted)"><i class="fa-solid fa-chevron-left"></i></button>
+      <p class="flex-1 text-center text-[12px] font-extrabold rounded-xl border py-2" style="border-color:var(--border-color);background:var(--bg-card)">${ESP_MESES[+mm - 1]} / ${ano}</p>
+      <button onclick="espcNavMes(1)" class="w-9 h-9 rounded-xl border text-xs cursor-pointer shrink-0" style="border-color:var(--border-color);color:var(--text-muted)"><i class="fa-solid fa-chevron-right"></i></button>
+    </div>
+    <div class="rounded-2xl border p-3 mb-2.5" style="background:var(--bg-card);border-color:var(--border-color)">
+      <div class="flex items-center gap-2">
+        <button onclick="espcNavCong(-1)" class="w-10 h-10 rounded-xl border text-sm cursor-pointer shrink-0" style="border-color:var(--border-color);color:var(--text-muted)"><i class="fa-solid fa-chevron-left"></i></button>
+        <div class="flex-1 text-center min-w-0" onclick="espcAbrirLista()">
+          <p class="text-[14px] font-extrabold truncate ${f.tipo !== 'cong' ? 'text-pink-500' : ''}">${f.tipo === 'campo' ? '<i class="fa-solid fa-flag mr-1"></i>' : f.tipo === 'pastor' ? '<i class="fa-solid fa-user-tie mr-1"></i>' : ''}${f.nome}</p>
+          <p class="text-[8px] uppercase tracking-widest opacity-50">${f.conselho}</p>
+          <p class="text-[9px] font-extrabold mt-0.5 ${tot ? 'text-emerald-600' : 'text-amber-500'}">${tot ? `✔ lançada — ${tot} registros` : 'aguardando lançamento'}</p>
+        </div>
+        <button onclick="espcNavCong(1)" class="w-10 h-10 rounded-xl border text-sm cursor-pointer shrink-0" style="border-color:var(--border-color);color:var(--text-muted)"><i class="fa-solid fa-chevron-right"></i></button>
+      </div>
+      <div class="flex gap-[3px] mt-2.5">
+        ${ESP_FICHAS.map((x, i) => `<span class="flex-1 h-1 rounded-full" style="background:${i === ESPC.idx ? 'var(--color-primary)' : _espcTot(x.nome) > 0 ? '#22c55e' : 'var(--bg-input)'}"></span>`).join('')}
+      </div>
+      <p class="text-[9px] text-center mt-1.5" style="color:var(--text-muted)">${lancadas} de ${ESP_FICHAS.length} fichas lançadas</p>
+    </div>
+    ${ESP_GRUPOS.map(g => {
+      const tg = _espcTotGrupo(g, f.nome);
+      return `<div class="rounded-2xl border p-3 mb-2" style="background:var(--bg-card);border-color:var(--border-color)">
+        <div class="flex items-center justify-between mb-1.5">
+          <p class="text-[9px] font-extrabold uppercase tracking-wide" style="color:var(--color-primary)"><i class="fa-solid ${g.i} mr-1"></i>${g.t}</p>
+          ${tg ? `<p class="text-[10px] font-extrabold" style="color:var(--color-primary)">${tg}</p>` : ''}
+        </div>
+        ${g.c.map(([k, rot]) => `<div class="flex items-center gap-2.5 py-0.5">
+          <label class="flex-1 text-[11.5px] font-semibold">${rot}</label>
+          <input data-espc="${k}" type="number" min="0" inputmode="numeric" value="${+rec[k] || 0}" ${podeEdit ? '' : 'disabled'}
+            class="w-[72px] px-1.5 py-2 rounded-lg border text-sm text-center font-extrabold ${+rec[k] > 0 ? 'border-emerald-300' : ''}"
+            style="background:${+rec[k] > 0 ? 'rgba(34,197,94,.08)' : 'var(--bg-input)'};border-color:${+rec[k] > 0 ? '#bbf7d0' : 'var(--border-color)'};color:var(--text-main)">
+        </div>`).join('')}
+      </div>`;
+    }).join('')}
+    <div class="sticky bottom-2 rounded-2xl border p-2.5 flex items-center gap-2.5 shadow-lg" style="background:var(--bg-card);border-color:var(--border-color)">
+      <div class="flex-1 text-center"><p class="text-lg font-extrabold leading-none" id="espc-tot">${tot}</p><p class="text-[8px] uppercase opacity-50 mt-0.5">total da ficha</p></div>
+      ${podeEdit ? `
+      <button onclick="espcLimpar()" class="px-3 py-2.5 rounded-xl border text-[11px] font-bold cursor-pointer" style="border-color:var(--border-color);color:var(--text-muted)">Limpar</button>
+      <button onclick="espcSalvarEProxima()" id="espc-btn-salvar" class="px-4 py-2.5 rounded-xl text-[11px] font-extrabold text-white cursor-pointer" style="background:linear-gradient(135deg,var(--color-primary),var(--color-primary-hover))">Salvar ➜</button>` : ''}
+    </div>
+    ${podeEdit ? `<button onclick="espcConsolidar()" class="w-full mt-2.5 py-3 rounded-2xl text-[11px] font-extrabold cursor-pointer border-2 border-dashed" style="border-color:var(--border-color);color:var(--text-muted)"><i class="fa-solid fa-layer-group mr-1.5"></i>Consolidar relatório do campo (${_espcTotCampo()})</button>` : ''}
+    <div id="espc-lista" class="hidden fixed inset-0 z-[99] items-end justify-center" style="background:rgba(0,0,0,.6);backdrop-filter:blur(3px)">
+      <div class="w-full max-w-md rounded-t-3xl max-h-[70vh] flex flex-col" style="background:var(--bg-card);border:1px solid var(--border-color)">
+        <div class="flex items-center gap-2.5 p-3.5 border-b shrink-0" style="border-color:var(--border-color)">
+          <p class="flex-1 text-[12px] font-extrabold">Pular para a ficha</p>
+          <button onclick="document.getElementById('espc-lista').classList.add('hidden');document.getElementById('espc-lista').style.display='none'" class="w-8 h-8 rounded-xl border text-xs cursor-pointer" style="border-color:var(--border-color)"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="overflow-y-auto p-2.5">
+          ${lista.map(sec => `<p class="text-[8.5px] font-extrabold uppercase tracking-widest opacity-50 px-2 pt-3 pb-1">${sec.rot}</p>` +
+            sec.itens.map(x => {
+              const i = ESP_FICHAS.findIndex(y => y.nome === x.nome);
+              const t = _espcTot(x.nome);
+              return `<div onclick="espcIrCong(${i});document.getElementById('espc-lista').classList.add('hidden');document.getElementById('espc-lista').style.display='none'"
+                class="flex items-center gap-2.5 px-2.5 py-2 rounded-xl cursor-pointer ${i === ESPC.idx ? 'font-extrabold' : 'font-semibold'}"
+                style="${i === ESPC.idx ? 'background:var(--color-primary-light);color:var(--color-primary)' : ''}">
+                <span class="flex-1 text-[12px] truncate">${x.tipo === 'pastor' ? '<i class="fa-solid fa-user-tie mr-1 opacity-40"></i>' : ''}${x.nome}</span>
+                <span class="text-[9px] font-extrabold ${t ? 'text-emerald-600' : 'opacity-40'}">${t ? '✔ ' + t : '—'}</span>
+              </div>`;
+            }).join('')).join('')}
+        </div>
+      </div>
+    </div>`;
+  if (podeEdit) {
+    vf.querySelectorAll('input[data-espc]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        const v = Math.max(0, Math.trunc(+inp.value) || 0);
+        if (!ESPC.dados[ESPC.mesKey]) ESPC.dados[ESPC.mesKey] = {};
+        if (!ESPC.dados[ESPC.mesKey][f.nome]) ESPC.dados[ESPC.mesKey][f.nome] = { conselho: f.conselho };
+        ESPC.dados[ESPC.mesKey][f.nome][inp.dataset.espc] = v;
+        inp.classList.toggle('border-emerald-300', v > 0);
+        inp.style.background = v > 0 ? 'rgba(34,197,94,.08)' : 'var(--bg-input)';
+        inp.style.borderColor = v > 0 ? '#bbf7d0' : 'var(--border-color)';
+        const tEl = el('espc-tot'); if (tEl) tEl.textContent = _espcTot(f.nome);
+      });
+      inp.addEventListener('keydown', e => {
+        const inps = [...vf.querySelectorAll('input[data-espc]')];
+        const i = inps.indexOf(inp);
+        if (e.key === 'Enter') { e.preventDefault(); (inps[i + 1] || inps[0]).focus(); }
+      });
+      inp.addEventListener('focus', () => inp.select());
+    });
+  }
+};
+
+window.espcAbrirLista = function(){
+  const l = el('espc-lista');
+  if (l) { l.classList.remove('hidden'); l.style.display = 'flex'; }
+};
+
+window.espcLimpar = function(){
+  const f = ESP_FICHAS[ESPC.idx];
+  if (ESPC.dados[ESPC.mesKey]) delete ESPC.dados[ESPC.mesKey][f.nome];
+  espcRender();
+};
+
+window.espcSalvarEProxima = async function(){
+  if (ESPC.salvando) return;
+  const f = ESP_FICHAS[ESPC.idx];
+  const rec = _espcRec(f.nome);
+  const btn = el('espc-btn-salvar');
+  ESPC.salvando = true;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i>'; }
+  try {
+    const r = await api('salvar_esp_congregacao', { mes: ESPC.mesKey, congregacao: f.nome, registro: { ...rec, conselho: f.conselho } }, sessao()?.token);
+    if (!r?.ok) { toast(r?.erro || 'Falha ao salvar ficha.'); return; }
+    toast(`✔ ${f.nome} — ${_espcTot(f.nome)} registros`);
+    let alvo = -1;
+    for (let i = 1; i <= ESP_FICHAS.length; i++) {
+      const j = (ESPC.idx + i) % ESP_FICHAS.length;
+      if (_espcTot(ESP_FICHAS[j].nome) === 0) { alvo = j; break; }
+    }
+    espcIrCong(alvo >= 0 ? alvo : (ESPC.idx + 1) % ESP_FICHAS.length);
+  } catch(e) { toast(e.message || 'Falha ao salvar.'); }
+  finally { ESPC.salvando = false; }
+};
+
+/* Consolida as 47 fichas no relatório oficial do campo (relatorio_espiritual) —
+   o mesmo registro que alimenta o dashboard, o espelho e o PDF. */
+window.espcConsolidar = async function(){
+  const [ano, mm] = ESPC.mesKey.split('-');
+  const dados = {};
+  ESP_FICHAS.forEach(f => {
+    const rec = _espcRec(f.nome);
+    _espChaves.forEach(k => { dados[k] = (dados[k] || 0) + (+rec[k] || 0); });
+  });
+  if (!Object.values(dados).some(v => v > 0)) { toast('Nenhuma ficha lançada em ' + ESP_MESES[+mm - 1] + '/' + ano + '.'); return; }
+  if (!confirm(`Consolidar ${ESP_MESES[+mm - 1]}/${ano}?\n\nSoma das ${ESP_FICHAS.length} fichas → relatório oficial do campo.\nIsso sobrescreve o relatório do mês.`)) return;
+  try {
+    const r = await api('salvar_relatorio_espiritual', { ano, mes_num: +mm, dados }, sessao()?.token);
+    if (!r?.ok) { toast(r?.erro || 'Falha ao consolidar.'); return; }
+    toast(`✔ Relatório do campo de ${ESP_MESES[+mm - 1]}/${ano} consolidado!`);
+    ESP.carregou = false;
+  } catch(e) { toast(e.message || 'Falha ao consolidar.'); }
 };
 
 window.espSalvar = async function(){
