@@ -50,13 +50,11 @@ const ESP_CONS_MAP = {
   'Conselho 5': ['Rosa de Saron', 'Novo Éden', 'El Dourado', 'P.P. - Chacaras União', 'P.P - Vicinal 01 - Só o Senhor é Deus', 'Vicinal 01 - Monte das Oliveiras', 'Vicinal 03 - Monte Hermom', 'P.P. - Vicinal 05 - Deus Forte'],
 };
 const ESP_CONSELHOS = Object.keys(ESP_CONS_MAP);
-/* Ordem da fila de lançamento: Campo, depois Pastor + congregações de cada conselho. */
+/* Ordem canônica da fila: Campo → Pastor C1..C5 → congregações por conselho. */
 const ESP_FICHAS = [
   { nome: 'Campo Rorainópolis', conselho: 'Campo', tipo: 'campo' },
-  ...ESP_CONSELHOS.flatMap(c => [
-    { nome: `Pastor do ${c}`, conselho: c, tipo: 'pastor' },
-    ...ESP_CONS_MAP[c].map(n => ({ nome: n, conselho: c, tipo: 'cong' })),
-  ]),
+  ...ESP_CONSELHOS.map(c => ({ nome: `Pastor do ${c}`, conselho: c, tipo: 'pastor' })),
+  ...ESP_CONSELHOS.flatMap(c => ESP_CONS_MAP[c].map(n => ({ nome: n, conselho: c, tipo: 'cong' }))),
 ];
 const _espChaves = ESP_GRUPOS.flatMap(g => g.c.map(c => c[0]));
 const ESPC = { dados: {}, carregou: false, carregando: false, idx: 0, mesKey: '', salvando: false };
@@ -90,16 +88,16 @@ window.renderSecretaria = function(){
     return;
   }
   D.innerHTML = `
-    <div class="flex items-center gap-3 pb-4 border-b mb-4" style="border-color:var(--border-color)">
+    <div class="space-y-4">
+    <div class="flex items-center gap-3 pb-3 border-b" style="border-color:var(--border-color)">
       <div class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" style="background:rgba(244,114,182,.12)"><i class="fa-solid fa-dove text-lg text-pink-400"></i></div>
       <div class="flex-1 min-w-0"><h2 class="font-cinzel font-bold text-base leading-tight">Relatório Espiritual</h2>
         <p class="text-[10px]" style="color:var(--text-muted)">Movimento mensal do campo · Setor 14</p></div>
       <button onclick="ajudaAbrir('secretaria')" title="Como usar — ajuda do módulo" class="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer shrink-0 text-[13px] font-extrabold" style="border-color:var(--border-color);color:var(--color-primary)" >?</button>
       <button onclick="espCarregar(true)" class="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer shrink-0" style="border-color:var(--border-color);color:var(--text-muted)" title="Atualizar"><i class="fa-solid fa-rotate"></i></button>
       <button onclick="mudarVisao('dashboard')" class="w-9 h-9 rounded-xl border flex items-center justify-center cursor-pointer shrink-0" style="border-color:var(--border-color);color:var(--text-muted)"><i class="fa-solid fa-arrow-left"></i></button>
-      ${espPodeEditar() ? `<button id="esp-btn-novo" onclick="espAbrirForm()" class="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer shrink-0 text-white" style="background:var(--color-primary)" title="Lançar mês"><i class="fa-solid fa-plus"></i></button>` : ''}
     </div>
-    <div class="flex gap-1.5 mb-3">
+    <div class="flex gap-1.5">
       <button id="esp-view-btn-campo" onclick="espView('campo')" class="flex-1 py-2 rounded-xl text-[11px] font-extrabold cursor-pointer" style="background:var(--color-primary);color:#fff"><i class="fa-solid fa-chart-column mr-1"></i>Campo</button>
       <button id="esp-view-btn-ficha" onclick="espView('ficha')" class="flex-1 py-2 rounded-xl text-[11px] font-extrabold cursor-pointer" style="background:var(--bg-input);color:var(--text-muted)"><i class="fa-solid fa-file-pen mr-1"></i>Fichas</button>
     </div>
@@ -171,13 +169,14 @@ window.renderSecretaria = function(){
           </div>
           <div>
             <p class="font-bold text-[11px] mb-1" style="color:var(--color-primary)"><i class="fa-solid fa-pen mr-1.5"></i>Quem lança e edita</p>
-            <p class="opacity-80">O <b>+</b> e o lápis só aparecem pra <b>Administrador</b> e quem tem <b>Secretaria → Espiritual: Operar</b>. Consultor e Membro só visualizam.</p>
+            <p class="opacity-80">O lápis de edição e as <b>Fichas</b> só aparecem pra <b>Administrador</b> e quem tem <b>Secretaria → Espiritual: Operar</b>. Consultor e Membro só visualizam. O relatório do campo é consolidado a partir das fichas.</p>
           </div>
           <div class="rounded-xl px-3 py-2.5" style="background:var(--color-primary-light);border:1px solid var(--border-color)">
             <p class="opacity-90"><i class="fa-solid fa-lightbulb mr-1.5" style="color:var(--color-primary)"></i><b>Dica:</b> pra conferir de onde veio um número, abra o espelho do mês — cada card é a soma das linhas da tabela correspondente no formulário oficial.</p>
           </div>
         </div>
       </div>
+    </div>
     </div>`;
   espCarregar();
 };
@@ -203,8 +202,9 @@ window.espCarregar = async function(forcar){
     toast(e.message || 'Falha ao carregar.');
     if (kb) kb.innerHTML = `<div class="col-span-3 rounded-xl border p-6 text-center" style="border-color:var(--border-color)"><p class="text-[11px] opacity-60">${e.message || 'Sem conexão com a nuvem.'}</p></div>`;
   } finally { ESP.carregando = false; }
-  // Banner de progresso do mês — alimenta o topo do panorama (background)
-  if (espPodeEditar() && !ESPC.carregou && !ESPC.carregando) espcCarregar();
+  // Banner de progresso do mês — alimenta o topo do panorama (background).
+  // No recarregar forçado (🔄) o store das fichas também é refeito da nuvem.
+  if (espPodeEditar() && !ESPC.carregando && (!ESPC.carregou || forcar)) espcCarregar(forcar);
 };
 
 /* Banner "Lançamento do mês" no topo do panorama: X/47 fichas + atalho. */
