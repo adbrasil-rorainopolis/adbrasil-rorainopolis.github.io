@@ -220,6 +220,31 @@
   .splash-v2 .spv2-prog { margin-top: 30px; width: 120px; height: 3px; border-radius: 99px; background: var(--border-color); overflow: hidden; animation: spv2Sobe .8s .8s both; }
   .splash-v2 .spv2-prog i { display: block; height: 100%; width: 40%; border-radius: 99px; background: linear-gradient(90deg, var(--color-primary-hover), var(--color-primary)); animation: spv2Prog 1.3s ease-in-out infinite; }
   .splash-v2 .spv2-ver { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; font-size: 9px; font-weight: 600; letter-spacing: .18em; color: var(--text-muted); opacity: .7; }
+  /* ===== Enfeite de Natal (temporário) ===== */
+  .spv2-natal { display: flex; flex-direction: column; align-items: center; margin-bottom: 20px; animation: spv2Sobe .8s .12s cubic-bezier(.16,1,.3,1) both; }
+  .nat-arvore { position: relative; width: 58px; height: 66px; }
+  .nat-copa { position: absolute; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: solid transparent; border-right: solid transparent; border-bottom: solid #1d8a4e; filter: drop-shadow(0 2px 3px rgba(0,0,0,.18)); }
+  .nat-copa.c1 { top: 0;  border-left-width: 12px; border-right-width: 12px; border-bottom-width: 17px; }
+  .nat-copa.c2 { top: 11px; border-left-width: 18px; border-right-width: 18px; border-bottom-width: 23px; }
+  .nat-copa.c3 { top: 26px; border-left-width: 24px; border-right-width: 24px; border-bottom-width: 30px; }
+  .nat-tronco { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); width: 8px; height: 8px; border-radius: 1.5px; background: #8b5a2b; }
+  .nat-estrela { position: absolute; top: -7px; left: 50%; transform: translateX(-50%); font-size: 13px; line-height: 1; color: #fbbf24; text-shadow: 0 0 7px rgba(251,191,36,.9); animation: natBrilho 1.6s ease-in-out infinite; }
+  .nat-luz { position: absolute; width: 5px; height: 5px; border-radius: 50%; animation: natPisca 1.1s ease-in-out infinite; }
+  .nat-luz.l1 { top: 16px; left: 23px; background: #ef4444; }
+  .nat-luz.l2 { top: 27px; left: 15px; background: #fbbf24; animation-delay: .35s; }
+  .nat-luz.l3 { top: 30px; right: 16px; background: #60a5fa; animation-delay: .7s; }
+  .nat-luz.l4 { top: 45px; left: 20px; background: #fbbf24; animation-delay: .55s; }
+  .nat-luz.l5 { top: 47px; right: 18px; background: #ef4444; animation-delay: .2s; }
+  .spv2-natal .nat-txt { margin-top: 7px; font-family: 'Cinzel', serif; font-size: 12px; font-weight: 800; letter-spacing: .38em; text-indent: .38em; color: #d4a547; text-shadow: 0 1px 6px rgba(212,165,71,.35); }
+  .nat-neve { position: absolute; top: -8px; width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 4px rgba(255,255,255,.5); animation: natNeve linear infinite; pointer-events: none; }
+  .nat-neve.n1 { left: 12%; animation-duration: 5.5s; animation-delay: 0s; }
+  .nat-neve.n2 { left: 30%; width: 4px; height: 4px; animation-duration: 7s; animation-delay: 1.4s; }
+  .nat-neve.n3 { left: 55%; animation-duration: 6.2s; animation-delay: .8s; }
+  .nat-neve.n4 { left: 72%; width: 4px; height: 4px; animation-duration: 5.8s; animation-delay: 2.1s; }
+  .nat-neve.n5 { left: 88%; animation-duration: 7.4s; animation-delay: .5s; }
+  @keyframes natPisca { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+  @keyframes natBrilho { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.22); } }
+  @keyframes natNeve { 0% { transform: translateY(-10px) translateX(0); opacity: 0; } 12% { opacity: .85; } 88% { opacity: .5; } 100% { transform: translateY(82vh) translateX(16px); opacity: 0; } }
   @keyframes spv2Giro { to { transform: rotate(360deg); } }
   @keyframes spv2In { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
   @keyframes spv2Sobe { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
@@ -294,7 +319,17 @@
 
 <!-- ============ SPLASH v2 — selo com anel de luz + barra shimmer ============ -->
 <div id="splash-screen" class="fixed inset-0 flex items-center justify-center z-30 transition-all splash-v2">
+  <i class="nat-neve n1"></i><i class="nat-neve n2"></i><i class="nat-neve n3"></i><i class="nat-neve n4"></i><i class="nat-neve n5"></i>
   <div class="spv2-wrap">
+    <div class="spv2-natal">
+      <div class="nat-arvore">
+        <span class="nat-estrela">★</span>
+        <div class="nat-copa c1"></div><div class="nat-copa c2"></div><div class="nat-copa c3"></div>
+        <i class="nat-luz l1"></i><i class="nat-luz l2"></i><i class="nat-luz l3"></i><i class="nat-luz l4"></i><i class="nat-luz l5"></i>
+        <div class="nat-tronco"></div>
+      </div>
+      <div class="nat-txt">FELIZ NATAL</div>
+    </div>
     <div class="spv2-selo"><div class="spv2-anel"></div><div class="spv2-disco"><img src="icons/logo_sge.png" alt="SGE"></div></div>
     <div class="spv2-titulo">SGE</div>
     <div class="spv2-sub">SISTEMA DE GEST&Atilde;O ECLESI&Aacute;STICA</div>
@@ -931,7 +966,7 @@ const MODULOS = {
 const NOMES_TEMA = { 'sacro-claro':'Dourado', 'dark-operacional':'Noturno', 'verde-oliva':'Oliva', 'azul-real':'Marinho', 'solar-dourado':'Solar', 'vinho-rosa':'Vinho', 'ametista':'Ametista', 'terracota':'Terracota', 'oceano-claro':'Oceano' };
 
 const $ = id => document.getElementById(id);
-const SGE_VERSAO = '2.6.3';
+const SGE_VERSAO = '2.6.4';
 const brl = v => (v ?? 0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
 
 async function api(action, payload, token){
