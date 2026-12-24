@@ -236,6 +236,7 @@
   .nat-luz.l4 { top: 45px; left: 20px; background: #fbbf24; animation-delay: .55s; }
   .nat-luz.l5 { top: 47px; right: 18px; background: #ef4444; animation-delay: .2s; }
   .spv2-natal .nat-txt { margin-top: 7px; font-family: 'Cinzel', serif; font-size: 12px; font-weight: 800; letter-spacing: .38em; text-indent: .38em; color: #d4a547; text-shadow: 0 1px 6px rgba(212,165,71,.35); }
+  .spv2-natal .nat-txt2 { margin-top: 3px; font-family: 'Cinzel', serif; font-size: 8px; font-weight: 600; letter-spacing: .3em; text-indent: .3em; color: #c9a24a; opacity: .9; }
   .nat-neve { position: absolute; top: -8px; width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 4px rgba(255,255,255,.5); animation: natNeve linear infinite; pointer-events: none; }
   .nat-neve.n1 { left: 12%; animation-duration: 5.5s; animation-delay: 0s; }
   .nat-neve.n2 { left: 30%; width: 4px; height: 4px; animation-duration: 7s; animation-delay: 1.4s; }
@@ -329,6 +330,7 @@
         <div class="nat-tronco"></div>
       </div>
       <div class="nat-txt">FELIZ NATAL</div>
+      <div class="nat-txt2">E UM PRÓSPERO ANO NOVO</div>
     </div>
     <div class="spv2-selo"><div class="spv2-anel"></div><div class="spv2-disco"><img src="icons/logo_sge.png" alt="SGE"></div></div>
     <div class="spv2-titulo">SGE</div>
@@ -966,7 +968,7 @@ const MODULOS = {
 const NOMES_TEMA = { 'sacro-claro':'Dourado', 'dark-operacional':'Noturno', 'verde-oliva':'Oliva', 'azul-real':'Marinho', 'solar-dourado':'Solar', 'vinho-rosa':'Vinho', 'ametista':'Ametista', 'terracota':'Terracota', 'oceano-claro':'Oceano' };
 
 const $ = id => document.getElementById(id);
-const SGE_VERSAO = '2.6.4';
+const SGE_VERSAO = '2.6.5';
 const brl = v => (v ?? 0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
 
 async function api(action, payload, token){
