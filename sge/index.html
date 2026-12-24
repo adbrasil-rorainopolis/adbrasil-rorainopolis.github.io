@@ -912,6 +912,9 @@
 
 <!-- ============ UNLOCK — biometria (WebAuthn platform) ============ -->
 <div id="unlock-screen" class="fixed z-20 items-center justify-center p-4" style="display:none; left:0; right:0; top:calc(48px + max(12px, env(safe-area-inset-top))); bottom:0; background: var(--bg-main);">
+  <div class="nat-fogo f1"><i style="--tx:0px;--ty:-34px"></i><i style="--tx:20px;--ty:-27px"></i><i style="--tx:32px;--ty:-10px"></i><i style="--tx:32px;--ty:11px"></i><i style="--tx:20px;--ty:28px"></i><i style="--tx:0px;--ty:34px"></i><i style="--tx:-20px;--ty:28px"></i><i style="--tx:-32px;--ty:11px"></i><i style="--tx:-32px;--ty:-10px"></i><i style="--tx:-20px;--ty:-27px"></i></div>
+  <div class="nat-fogo f2"><i style="--tx:0px;--ty:-30px"></i><i style="--tx:18px;--ty:-24px"></i><i style="--tx:29px;--ty:-9px"></i><i style="--tx:29px;--ty:10px"></i><i style="--tx:18px;--ty:25px"></i><i style="--tx:0px;--ty:30px"></i><i style="--tx:-18px;--ty:25px"></i><i style="--tx:-29px;--ty:10px"></i><i style="--tx:-29px;--ty:-9px"></i><i style="--tx:-18px;--ty:-24px"></i></div>
+  <div class="nat-fogo f3"><i style="--tx:0px;--ty:-26px"></i><i style="--tx:15px;--ty:-21px"></i><i style="--tx:25px;--ty:-8px"></i><i style="--tx:25px;--ty:8px"></i><i style="--tx:15px;--ty:22px"></i><i style="--tx:0px;--ty:26px"></i><i style="--tx:-15px;--ty:22px"></i><i style="--tx:-25px;--ty:8px"></i><i style="--tx:-25px;--ty:-8px"></i><i style="--tx:-15px;--ty:-21px"></i></div>
   <div class="w-full max-w-md mx-auto">
     <div class="rounded-[2.5rem] p-8 relative theme-transition flex flex-col items-center text-center" style="background: linear-gradient(165deg, var(--card-g1) 0%, var(--card-g2) 60%, var(--card-g3) 100%); box-shadow: 0 40px 90px -30px var(--card-glow); border: 1px solid var(--border-color); backdrop-filter: blur(14px);">
       <div class="w-20 h-20 rounded-[1.75rem] flex items-center justify-center mb-4" style="background: var(--color-primary-light); border: 1px solid var(--border-color);">
@@ -981,7 +984,7 @@ const MODULOS = {
 const NOMES_TEMA = { 'sacro-claro':'Dourado', 'dark-operacional':'Noturno', 'verde-oliva':'Oliva', 'azul-real':'Marinho', 'solar-dourado':'Solar', 'vinho-rosa':'Vinho', 'ametista':'Ametista', 'terracota':'Terracota', 'oceano-claro':'Oceano' };
 
 const $ = id => document.getElementById(id);
-const SGE_VERSAO = '2.6.6';
+const SGE_VERSAO = '2.6.7';
 const brl = v => (v ?? 0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
 
 async function api(action, payload, token){
