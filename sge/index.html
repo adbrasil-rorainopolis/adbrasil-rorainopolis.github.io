@@ -246,6 +246,16 @@
   @keyframes natPisca { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
   @keyframes natBrilho { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.22); } }
   @keyframes natNeve { 0% { transform: translateY(-10px) translateX(0); opacity: 0; } 12% { opacity: .85; } 88% { opacity: .5; } 100% { transform: translateY(82vh) translateX(16px); opacity: 0; } }
+  .nat-fogo { position: absolute; width: 6px; height: 6px; pointer-events: none; }
+  .nat-fogo i { position: absolute; left: 0; top: 0; width: 6px; height: 6px; border-radius: 50%; opacity: 0; animation: natFogo 2.4s ease-out infinite; }
+  .nat-fogo i:nth-child(2n) { animation-delay: .12s; width: 5px; height: 5px; }
+  .nat-fogo i:nth-child(3n) { animation-delay: .24s; width: 4px; height: 4px; }
+  .nat-fogo.f1 { top: 15%; left: 13%; } .nat-fogo.f1 i { background: #fbbf24; box-shadow: 0 0 8px rgba(251,191,36,.9); }
+  .nat-fogo.f2 { top: 21%; right: 14%; } .nat-fogo.f2 i { background: #f87171; box-shadow: 0 0 8px rgba(248,113,113,.9); animation-delay: .8s; }
+  .nat-fogo.f2 i:nth-child(2n) { animation-delay: .92s; } .nat-fogo.f2 i:nth-child(3n) { animation-delay: 1.04s; }
+  .nat-fogo.f3 { top: 9%; left: 58%; } .nat-fogo.f3 i { background: #60a5fa; box-shadow: 0 0 8px rgba(96,165,250,.9); animation-delay: 1.6s; }
+  .nat-fogo.f3 i:nth-child(2n) { animation-delay: 1.72s; } .nat-fogo.f3 i:nth-child(3n) { animation-delay: 1.84s; }
+  @keyframes natFogo { 0% { transform: translate(0,0) scale(1); opacity: 0; } 7% { opacity: 1; } 55% { opacity: .85; } 100% { transform: translate(var(--tx), var(--ty)) scale(.3); opacity: 0; } }
   @keyframes spv2Giro { to { transform: rotate(360deg); } }
   @keyframes spv2In { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
   @keyframes spv2Sobe { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
@@ -321,6 +331,9 @@
 <!-- ============ SPLASH v2 — selo com anel de luz + barra shimmer ============ -->
 <div id="splash-screen" class="fixed inset-0 flex items-center justify-center z-30 transition-all splash-v2">
   <i class="nat-neve n1"></i><i class="nat-neve n2"></i><i class="nat-neve n3"></i><i class="nat-neve n4"></i><i class="nat-neve n5"></i>
+  <div class="nat-fogo f1"><i style="--tx:0px;--ty:-34px"></i><i style="--tx:20px;--ty:-27px"></i><i style="--tx:32px;--ty:-10px"></i><i style="--tx:32px;--ty:11px"></i><i style="--tx:20px;--ty:28px"></i><i style="--tx:0px;--ty:34px"></i><i style="--tx:-20px;--ty:28px"></i><i style="--tx:-32px;--ty:11px"></i><i style="--tx:-32px;--ty:-10px"></i><i style="--tx:-20px;--ty:-27px"></i></div>
+  <div class="nat-fogo f2"><i style="--tx:0px;--ty:-30px"></i><i style="--tx:18px;--ty:-24px"></i><i style="--tx:29px;--ty:-9px"></i><i style="--tx:29px;--ty:10px"></i><i style="--tx:18px;--ty:25px"></i><i style="--tx:0px;--ty:30px"></i><i style="--tx:-18px;--ty:25px"></i><i style="--tx:-29px;--ty:10px"></i><i style="--tx:-29px;--ty:-9px"></i><i style="--tx:-18px;--ty:-24px"></i></div>
+  <div class="nat-fogo f3"><i style="--tx:0px;--ty:-26px"></i><i style="--tx:15px;--ty:-21px"></i><i style="--tx:25px;--ty:-8px"></i><i style="--tx:25px;--ty:8px"></i><i style="--tx:15px;--ty:22px"></i><i style="--tx:0px;--ty:26px"></i><i style="--tx:-15px;--ty:22px"></i><i style="--tx:-25px;--ty:8px"></i><i style="--tx:-25px;--ty:-8px"></i><i style="--tx:-15px;--ty:-21px"></i></div>
   <div class="spv2-wrap">
     <div class="spv2-natal">
       <div class="nat-arvore">
@@ -968,7 +981,7 @@ const MODULOS = {
 const NOMES_TEMA = { 'sacro-claro':'Dourado', 'dark-operacional':'Noturno', 'verde-oliva':'Oliva', 'azul-real':'Marinho', 'solar-dourado':'Solar', 'vinho-rosa':'Vinho', 'ametista':'Ametista', 'terracota':'Terracota', 'oceano-claro':'Oceano' };
 
 const $ = id => document.getElementById(id);
-const SGE_VERSAO = '2.6.5';
+const SGE_VERSAO = '2.6.6';
 const brl = v => (v ?? 0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
 
 async function api(action, payload, token){
