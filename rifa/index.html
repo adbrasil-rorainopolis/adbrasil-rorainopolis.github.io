@@ -177,20 +177,37 @@
   @media(max-width:640px){
     body{padding:20px 10px 70px}
     .pod,.pod.first{width:100%;padding-top:18px}
-    td.hide-s,th.hide-s{display:none}
     .actions .btn{flex:1;justify-content:center}
 
-    /* tabela principal: larguras fixas para caber na tela sem rolar pro lado */
-    .meta-mob{display:block}
-    table.rank{table-layout:fixed}
-    table.rank th:nth-child(1){width:46px}
-    table.rank th:nth-child(5){width:54px}
-    table.rank th:nth-child(6){width:86px}
-    tr.seller td{padding:12px 8px}
-    td.who .n{font-size:14px}
-    td.num{font-size:13px}
+    /* filtros empilhados, largura total */
+    .controls{flex-direction:column}
+    .controls input{min-width:0;width:100%}
+    .controls select{width:100%}
 
-    /* detalhamento: cada venda vira um cartao empilhado */
+    /* ranking vira lista de CARTOES: tudo visivel, sem rolar pro lado */
+    .meta-mob{display:block}
+    table.rank,table.rank tbody{display:block;width:100%;border-spacing:0}
+    table.rank thead{display:none}
+    tr.seller{display:grid;grid-template-columns:44px 1fr auto;column-gap:12px;
+      align-items:center;background:var(--surface);border:1px solid var(--border);
+      border-radius:14px;padding:14px;margin-bottom:10px;box-shadow:var(--shadow)}
+    tr.seller.open{border-radius:14px 14px 0 0;margin-bottom:0}
+    tr.seller td{display:block;border:none!important;border-radius:0!important;
+      padding:0!important;background:none!important}
+    tr.seller td:nth-child(1){grid-column:1;grid-row:1/3;width:auto}
+    tr.seller td.who{grid-column:2;grid-row:1/3;min-width:0}
+    tr.seller td.num:nth-child(5){grid-column:3;grid-row:1;text-align:right}
+    tr.seller td.num:nth-child(6){grid-column:3;grid-row:2;text-align:right}
+    tr.seller td.num:nth-child(5) .v{font-size:20px;color:var(--accent)}
+    tr.seller td.num:nth-child(5)::after{content:' cotas';font-size:10px;color:var(--muted)}
+    tr.seller td.num:nth-child(6) .v{font-size:12px;color:var(--muted);font-weight:600}
+    td.hide-s{display:none!important}
+
+    /* detalhamento: cartao grudado embaixo + vendas empilhadas */
+    tr.detail{display:block;margin:0 0 10px}
+    tr.detail td{display:block;border:1px solid var(--border)!important;
+      border-top:none!important;border-radius:0 0 14px 14px!important;
+      background:#fdf9f1!important;padding:0 14px!important}
     table.sales thead{display:none}
     table.sales tr{display:block;padding:10px 2px;border-bottom:1px solid #f0e9db}
     table.sales tr:last-child{border-bottom:none}
@@ -203,16 +220,6 @@
     table.sales td.sc-cot::after{content:' cota(s) \2014 '}
     table.sales td.sc-val{display:inline;font-weight:700;color:var(--accent);font-size:13px}
     table.sales td.sc-num{margin-top:4px}
-  }
-  @media(max-width:400px){
-    table.rank th:nth-child(1){width:40px}
-    table.rank th:nth-child(5){width:48px}
-    table.rank th:nth-child(6){width:78px}
-    tr.seller td{padding:12px 6px}
-    .badge{width:30px;height:30px;font-size:13px}
-    td.num{font-size:12px}
-    td.who .n{font-size:13px}
-    td.who .e{font-size:10px}
   }
 </style>
 </head>
@@ -280,7 +287,7 @@
     <div class="podium" id="podium"></div>
 
     <div class="controls">
-      <input type="text" id="busca" placeholder="Filtrar por vendedor, comprador ou telefone...">
+      <input type="text" id="busca" placeholder="Buscar por vendedor, comprador ou telefone">
       <select id="ordem">
         <option value="cotas">Ordenar: Cotas</option>
         <option value="valor">Ordenar: Valor (R$)</option>
@@ -305,7 +312,7 @@
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
       <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
-      <div><span class="versao">VERS&Atilde;O v4</span></div>
+      <div><span class="versao">VERS&Atilde;O v5</span></div>
     </footer>
   </div>
 </div>
