@@ -296,20 +296,32 @@ function copiar(texto, msg){
 
 function txtTop10(){
   const ord = [...DATA.vendedores].sort((a,b)=>b.cotas-a.cotas||b.valor-a.valor).slice(0,10);
-  let t = '*RANKING \u2014 SHOW DE PR\u00caMIOS DA VIRADA*\nAD Brasil Rorain\u00f3polis\n\n';
-  ord.forEach((v,i)=>{ t += `${i+1}\u00ba ${v.apelido} (${v.email}) \u2014 ${v.cotas} cotas \u2014 ${BRL(v.valor)}\n`; });
-  t += `\n*Total:* ${DATA.totais.cotas.toLocaleString('pt-BR')} cotas \u2022 ${BRL(DATA.totais.valor)}`;
+  let t = '*RANKING DE VENDEDORES*\n*Show de Pr\u00eamios da Virada*\nAD Brasil Rorain\u00f3polis\n\n';
+  t += 'Quem vende mais \u00e9 quem _lan\u00e7ou_ mais compras usando o pr\u00f3prio e-mail. ';
+  t += 'Cada cota = 1 n\u00famero da rifa (R$ 5,00).\n\n*TOP 10:*\n';
+  ord.forEach((v,i)=>{
+    t += `\n*${i+1}\u00ba* ${v.apelido}\n${v.email}\n${v.cotas} cotas \u2022 ${BRL(v.valor)} \u2022 ${v.compradores} comprador${v.compradores>1?'es':''}\n`;
+  });
+  t += `\n*Geral:* ${DATA.totais.cotas.toLocaleString('pt-BR')} cotas vendidas \u2022 ${BRL(DATA.totais.valor)} arrecadados`;
   t += `\n_Atualizado em ${new Date().toLocaleString('pt-BR')}_`;
   return t;
 }
 function txtResumo(){
   const pct = (DATA.totais.cotas/META_COTAS*100).toFixed(1).replace('.',',');
-  return `*SHOW DE PR\u00caMIOS DA VIRADA \u2014 RESUMO*\nAD Brasil Rorain\u00f3polis\n\n`+
-    `\u2022 Cotas vendidas: ${DATA.totais.cotas.toLocaleString('pt-BR')} (${pct}% de ${META_COTAS.toLocaleString('pt-BR')})\n`+
-    `\u2022 Arrecadado: ${BRL(DATA.totais.valor)}\n`+
-    `\u2022 Reservas pagas: ${DATA.totais.reservas}\n`+
-    `\u2022 Compradores: ${DATA.totais.compradores}\n`+
-    `\u2022 Vendedores: ${DATA.vendedores.length}`;
+  const lid = [...DATA.vendedores].sort((a,b)=>b.cotas-a.cotas||b.valor-a.valor)
+    .slice(0,3).map((v,i)=>`${i+1}\u00ba ${v.apelido} (${v.cotas} cotas)`).join(' \u2022 ');
+  return `*RESUMO \u2014 SHOW DE PR\u00caMIOS DA VIRADA*\n`+
+    `AD Brasil Rorain\u00f3polis \u2022 Campanha n\u00ba 5819577\n\n`+
+    `*${DATA.totais.cotas.toLocaleString('pt-BR')} cotas vendidas*\n`+
+    `S\u00e3o os n\u00fameros da rifa j\u00e1 pagos \u2014 cada cota custa R$ 5,00. Isso representa ${pct}% das ${META_COTAS.toLocaleString('pt-BR')} cotas da campanha.\n\n`+
+    `*${BRL(DATA.totais.valor)} arrecadados*\n`+
+    `Somados em *${DATA.totais.reservas} reservas pagas* (lan\u00e7amentos de compra confirmados no sistema).\n\n`+
+    `*${DATA.totais.compradores} compradores*\n`+
+    `Pessoas diferentes que j\u00e1 garantiram suas cotas (contadas pelo telefone).\n\n`+
+    `*${DATA.vendedores.length} vendedores*\n`+
+    `Irm\u00e3os que lan\u00e7aram as vendas usando o pr\u00f3prio e-mail.\n\n`+
+    `*L\u00edderes:* ${lid}\n\n`+
+    `_Atualizado em ${new Date().toLocaleString('pt-BR')}_`;
 }
 function txtVendedor(v){
   let t = `*VENDAS DE ${v.apelido.toUpperCase()}*\n${v.email}\n\n`;
