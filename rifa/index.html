@@ -199,6 +199,16 @@
     table.sales td.sc-val{display:inline;font-weight:700;color:var(--accent);font-size:13px}
     table.sales td.sc-num{margin-top:4px}
   }
+  @media(max-width:400px){
+    table.rank th:nth-child(1){width:40px}
+    table.rank th:nth-child(5){width:48px}
+    table.rank th:nth-child(6){width:78px}
+    tr.seller td{padding:12px 6px}
+    .badge{width:30px;height:30px;font-size:13px}
+    td.num{font-size:12px}
+    td.who .n{font-size:13px}
+    td.who .e{font-size:10px}
+  }
 </style>
 </head>
 <body>
@@ -289,7 +299,7 @@
 
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
-      <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
+      <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span> &bull; v3</div>
     </footer>
   </div>
 </div>
