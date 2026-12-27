@@ -313,7 +313,7 @@
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
       <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
-      <div><span class="versao">VERS&Atilde;O v6</span></div>
+      <div><span class="versao">VERS&Atilde;O v7</span></div>
     </footer>
   </div>
 </div>
@@ -525,13 +525,33 @@ if('serviceWorker' in navigator){
 }
 
 /* ================= MODO ADMIN (so neste computador) =================
-   Abrir o link com #admin UMA vez neste PC ativa o painel e grava a
-   marca no navegador. Em qualquer outro aparelho o painel nao aparece.
-   #sair desfaz. A RPC ainda exige a senha de importacao. */
-if(location.hash==='#admin'){localStorage.setItem('rifa_admin','1');history.replaceState(null,'',location.pathname);}
+   O link e um so. O painel de importacao so aparece neste computador
+   porque a marca fica gravada no navegador DESTA maquina (localStorage).
+   Ativar exige a senha de importacao: abrir com #admin pede a senha uma
+   vez; sem senha certa, nenhum outro aparelho consegue habilitar.
+   #sair desativa neste PC. */
 if(location.hash==='#sair'){localStorage.removeItem('rifa_admin');location.replace(location.pathname);}
 const ADMIN = localStorage.getItem('rifa_admin')==='1';
 let vendasImp = [];
+
+if(location.hash==='#admin'){
+  const pwd = prompt('Senha de importa\u00e7\u00e3o para liberar o painel neste computador:');
+  history.replaceState(null,'',location.pathname);
+  if(pwd){
+    fetch(SUPA_URL+'/rest/v1/rpc/rpc_importar_rifa',{method:'POST',
+      headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({p_senha:pwd,p_vendas:[],p_apenas_conferir:true})})
+    .then(r=>r.json()).then(j=>{
+      if(j && j.ok){
+        localStorage.setItem('rifa_admin','1');
+        localStorage.setItem('rifa_senha',pwd);
+        location.reload();
+      }else{
+        alert('Senha inv\u00e1lida. Painel n\u00e3o ativado.');
+      }
+    }).catch(()=>alert('Sem conex\u00e3o para validar a senha.'));
+  }
+}
 
 if(ADMIN){
   $('adminPanel').style.display='block';
