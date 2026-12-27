@@ -313,7 +313,7 @@
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
       <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
-      <div><span class="versao">VERS&Atilde;O v7</span></div>
+      <div><span class="versao">VERS&Atilde;O v8</span></div>
     </footer>
   </div>
 </div>
@@ -534,7 +534,34 @@ if(location.hash==='#sair'){localStorage.removeItem('rifa_admin');location.repla
 const ADMIN = localStorage.getItem('rifa_admin')==='1';
 let vendasImp = [];
 
-if(location.hash==='#admin'){
+/* Detecta automaticamente ESTE computador pelo IP (comparado por hash,
+   sem guardar IP real no banco). Se reconhecer, libera o painel sozinho. */
+async function sha256txt(t){
+  const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function autoAdmin(){
+  try{
+    const r=await fetch(SUPA_URL+'/rest/v1/vw_rifa_config?select=chave,valor',
+      {headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY}});
+    const cfg=await r.json();
+    const allow=JSON.parse((cfg.find(c=>c.chave==='admin_ip_hashes')||{}).valor||'[]');
+    if(!allow.length) return;
+    for(const a of ['https://api.ipify.org?format=text','https://api64.ipify.org?format=text']){
+      try{
+        const ip=(await(await fetch(a)).text()).trim();
+        if(ip && allow.includes(await sha256txt(ip))){
+          localStorage.setItem('rifa_admin','1');
+          ativarAdmin();
+          return;
+        }
+      }catch(e){}
+    }
+  }catch(e){}
+}
+if(!ADMIN) autoAdmin();
+
+if(location.hash==='#admin' && !ADMIN){
   const pwd = prompt('Senha de importa\u00e7\u00e3o para liberar o painel neste computador:');
   history.replaceState(null,'',location.pathname);
   if(pwd){
@@ -553,7 +580,7 @@ if(location.hash==='#admin'){
   }
 }
 
-if(ADMIN){
+function ativarAdmin(){
   $('adminPanel').style.display='block';
   const s=document.createElement('script');
   s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
@@ -656,6 +683,7 @@ if(ADMIN){
   $('btnDry').onclick=()=>chamarRPC(true);
   $('btnImport').onclick=()=>{if(confirm(`Importar ${vendasImp.length} lan\u00e7amento(s) para o banco?`))chamarRPC(false);};
 }
+if(ADMIN) ativarAdmin();
 
 carregar().then(d=>{
   DATA = d;

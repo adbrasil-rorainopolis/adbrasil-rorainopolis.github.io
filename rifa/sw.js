@@ -1,4 +1,4 @@
-const CACHE = 'rifa-v7';
+const CACHE = 'rifa-v8';
 const ASSETS = [
   './',
   './index.html',
