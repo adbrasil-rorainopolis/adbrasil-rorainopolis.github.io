@@ -130,6 +130,7 @@
   .nums{font-size:11px;color:var(--muted);line-height:1.7;word-break:break-word}
   .nums b{color:var(--accent)}
   .toggle-hint{font-size:10px;color:var(--subtle)}
+  .meta-mob{display:none;font-size:11px;color:var(--muted)}
   tr.seller.open td{border-radius:0}
   tr.seller.open td:first-child{border-radius:12px 0 0 0}
   tr.seller.open td:last-child{border-radius:0 12px 0 0}
@@ -177,6 +178,7 @@
     .actions .btn{flex:1;justify-content:center}
 
     /* tabela principal: larguras fixas para caber na tela sem rolar pro lado */
+    .meta-mob{display:block}
     table.rank{table-layout:fixed}
     table.rank th:nth-child(1){width:46px}
     table.rank th:nth-child(5){width:54px}
@@ -299,7 +301,7 @@
 
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
-      <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span> &bull; v3</div>
+      <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span> &bull; v4</div>
     </footer>
   </div>
 </div>
@@ -465,6 +467,7 @@ function render(){
       <td><span class="badge b${pos<=3?pos:''}">${pos}</span></td>
       <td class="who"><div class="n">${v.apelido}</div><div class="e">${v.email}</div>
         <div class="minibar"><i style="width:${(v.cotas/maxCotas*100).toFixed(1)}%"></i></div>
+        <div class="meta-mob">${v.vendas} venda${v.vendas>1?'s':''} \u2022 ${v.compradores} comprador${v.compradores>1?'es':''}</div>
         <span class="toggle-hint">ver vendas ▾</span></td>
       <td class="num hide-s"><span class="v">${v.vendas}</span></td>
       <td class="num hide-s"><span class="v">${v.compradores}</span></td>
