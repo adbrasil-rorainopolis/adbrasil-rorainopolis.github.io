@@ -144,6 +144,32 @@
     background:#0f172a;color:#fff;padding:11px 22px;border-radius:99px;font-size:13px;font-weight:600;
     opacity:0;transition:.25s;pointer-events:none;box-shadow:0 10px 30px rgba(0,0,0,.25);z-index:50}
   #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .admin{background:#fdf6ec;border:1.5px dashed var(--border-strong);border-radius:16px;
+    padding:18px;margin-bottom:26px}
+  .admin-title{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--primary);
+    font-weight:800;margin-bottom:12px}
+  .admin label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px}
+  .admin input[type=password]{width:100%;background:var(--input);border:1px solid var(--border);
+    color:var(--txt);border-radius:10px;padding:10px 14px;font-size:14px;outline:none}
+  .admin input[type=password]:focus{border-color:var(--primary)}
+  .drop{border:2px dashed var(--border);border-radius:12px;padding:20px;text-align:center;
+    color:var(--muted);cursor:pointer;transition:.2s;background:var(--surface)}
+  .drop:hover,.drop.over{border-color:var(--primary);color:var(--txt);background:var(--primary-light)}
+  .drop b{color:var(--accent)}
+  .fstats{margin-top:10px;font-size:13px;color:var(--accent);font-weight:600}
+  .result{margin-top:12px;font-size:13px;line-height:1.7}
+  .pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:11px;font-weight:700;margin-right:6px}
+  .p-ok{background:rgba(46,158,79,.15);color:var(--green)}
+  .p-warn{background:rgba(245,158,11,.15);color:#b45309}
+  .p-err{background:rgba(220,38,38,.15);color:#dc2626}
+  .lista{margin:8px 0 0;padding:0;list-style:none;max-height:220px;overflow-y:auto;
+    border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+  .lista li{padding:8px 12px;border-bottom:1px solid #f0e9db;font-size:12px}
+  .lista li:last-child{border-bottom:none}
+  .lista .who{color:var(--accent);font-weight:600}
+  .lista .why{color:var(--muted)}
+  .btns{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .btns .btn{flex:1;min-width:150px;justify-content:center}
   @media(max-width:640px){
     body{padding:20px 10px 70px}
     .pod,.pod.first{width:100%;padding-top:18px}
@@ -210,9 +236,25 @@
       <button class="btn primary" id="btnTop10">
         <svg viewBox="0 0 24 24"><path d="M8 2h8v2h5v4a5 5 0 0 1-5 5h-.4A6 6 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A6 6 0 0 1 8.4 13H8a5 5 0 0 1-5-5V4h5V2zM5 6v2a3 3 0 0 0 3 3V6H5zm14 0h-3v5a3 3 0 0 0 3-3V6z"/></svg>
         Copiar Top 10</button>
-      <button class="btn" id="btnResumo">
-        <svg viewBox="0 0 24 24"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg>
-        Copiar Resumo</button>
+    </div>
+
+    <div class="admin" id="adminPanel" style="display:none">
+      <div class="admin-title">Painel interno &mdash; s&oacute; aparece neste computador</div>
+      <label>Senha de importa&ccedil;&atilde;o</label>
+      <input type="password" id="senha" placeholder="Digite a senha" style="max-width:280px">
+      <div class="drop" id="drop" style="margin-top:12px">
+        <div id="dropTxt">Arraste o relat&oacute;rio <b>.xlsx</b> aqui<br>ou <b>clique para escolher</b></div>
+        <input type="file" id="file" accept=".xlsx,.xls" style="display:none">
+      </div>
+      <div class="fstats" id="fileStats" style="display:none">
+        <span id="fInfo"></span>
+      </div>
+      <div class="result" id="fileIssues"></div>
+      <div class="btns" id="panelImport" style="display:none">
+        <button class="btn" id="btnDry">Conferir primeiro (n&atilde;o grava)</button>
+        <button class="btn primary" id="btnImport">IMPORTAR</button>
+      </div>
+      <div class="result" id="result"></div>
     </div>
 
     <div class="progress">
@@ -320,32 +362,18 @@ function copiar(texto, msg){
 
 function txtTop10(){
   const ord = [...DATA.vendedores].sort((a,b)=>b.cotas-a.cotas||b.valor-a.valor).slice(0,10);
+  const medalha = i => i===0?'\ud83e\udd47':i===1?'\ud83e\udd48':i===2?'\ud83e\udd49':'';
   let t = '*RANKING DE VENDEDORES*\n*Show de Pr\u00eamios da Virada*\nAD Brasil Rorain\u00f3polis\n\n';
   t += 'Quem vende mais \u00e9 quem _lan\u00e7ou_ mais compras usando o pr\u00f3prio e-mail. ';
-  t += 'Cada cota = 1 n\u00famero da rifa (R$ 5,00).\n\n*TOP 10:*\n';
+  t += 'Cada cota = 1 n\u00famero da rifa (R$ 5,00).\n\n*TOP 10 \u2014 MAIORES VENDEDORES*\n';
   ord.forEach((v,i)=>{
-    t += `\n*${i+1}\u00ba* ${v.apelido}\n${v.email}\n${v.cotas} cotas \u2022 ${BRL(v.valor)} \u2022 ${v.compradores} comprador${v.compradores>1?'es':''}\n`;
+    t += `\n${medalha(i)} *${i+1}\u00ba* ${v.apelido}\n`;
+    t += `${v.email}\n`;
+    t += `${v.cotas} cotas \u2022 ${BRL(v.valor)} \u2022 ${v.compradores} comprador${v.compradores>1?'es':''}\n`;
   });
   t += `\n*Geral:* ${DATA.totais.cotas.toLocaleString('pt-BR')} cotas vendidas \u2022 ${BRL(DATA.totais.valor)} arrecadados`;
   t += `\n_Atualizado em ${new Date().toLocaleString('pt-BR')}_`;
   return t;
-}
-function txtResumo(){
-  const pct = (DATA.totais.cotas/META_COTAS*100).toFixed(1).replace('.',',');
-  const lid = [...DATA.vendedores].sort((a,b)=>b.cotas-a.cotas||b.valor-a.valor)
-    .slice(0,3).map((v,i)=>`${i+1}\u00ba ${v.apelido} (${v.cotas} cotas)`).join(' \u2022 ');
-  return `*RESUMO \u2014 SHOW DE PR\u00caMIOS DA VIRADA*\n`+
-    `AD Brasil Rorain\u00f3polis \u2022 Campanha n\u00ba 5819577\n\n`+
-    `*${DATA.totais.cotas.toLocaleString('pt-BR')} cotas vendidas*\n`+
-    `S\u00e3o os n\u00fameros da rifa j\u00e1 pagos \u2014 cada cota custa R$ 5,00. Isso representa ${pct}% das ${META_COTAS.toLocaleString('pt-BR')} cotas da campanha.\n\n`+
-    `*${BRL(DATA.totais.valor)} arrecadados*\n`+
-    `Somados em *${DATA.totais.reservas} reservas pagas* (lan\u00e7amentos de compra confirmados no sistema).\n\n`+
-    `*${DATA.totais.compradores} compradores*\n`+
-    `Pessoas diferentes que j\u00e1 garantiram suas cotas (contadas pelo telefone).\n\n`+
-    `*${DATA.vendedores.length} vendedores*\n`+
-    `Irm\u00e3os que lan\u00e7aram as vendas usando o pr\u00f3prio e-mail.\n\n`+
-    `*L\u00edderes:* ${lid}\n\n`+
-    `_Atualizado em ${new Date().toLocaleString('pt-BR')}_`;
 }
 function txtVendedor(v){
   let t = `*VENDAS DE ${v.apelido.toUpperCase()}*\n${v.email}\n\n`;
@@ -356,7 +384,6 @@ function txtVendedor(v){
   return t;
 }
 $('btnTop10').onclick = ()=>copiar(txtTop10(),'Top 10 copiado!');
-$('btnResumo').onclick = ()=>copiar(txtResumo(),'Resumo copiado!');
 
 function preencherTotais(){
   $('cValor').textContent = BRL(DATA.totais.valor);
@@ -470,6 +497,119 @@ $('ordem').addEventListener('change',e=>{sortKey=e.target.value;render();});
 
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+
+/* ================= MODO ADMIN (so neste computador) =================
+   Abrir o link com #admin UMA vez neste PC ativa o painel e grava a
+   marca no navegador. Em qualquer outro aparelho o painel nao aparece.
+   #sair desfaz. A RPC ainda exige a senha de importacao. */
+if(location.hash==='#admin'){localStorage.setItem('rifa_admin','1');history.replaceState(null,'',location.pathname);}
+if(location.hash==='#sair'){localStorage.removeItem('rifa_admin');location.replace(location.pathname);}
+const ADMIN = localStorage.getItem('rifa_admin')==='1';
+let vendasImp = [];
+
+if(ADMIN){
+  $('adminPanel').style.display='block';
+  const s=document.createElement('script');
+  s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+  document.head.appendChild(s);
+
+  const senhaEl=$('senha');
+  senhaEl.value=localStorage.getItem('rifa_senha')||'';
+  senhaEl.addEventListener('input',()=>localStorage.setItem('rifa_senha',senhaEl.value));
+
+  const drop=$('drop'), file=$('file');
+  drop.onclick=()=>file.click();
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over');};
+  drop.ondragleave=()=>drop.classList.remove('over');
+  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');if(e.dataTransfer.files[0])lerArquivo(e.dataTransfer.files[0]);};
+  file.onchange=()=>{if(file.files[0])lerArquivo(file.files[0]);};
+
+  function parseValor(v){
+    if(typeof v==='number') return v;
+    return parseFloat(String(v).replace(/\./g,'').replace(',','.'))||0;
+  }
+
+  function lerArquivo(f){
+    const rd=new FileReader();
+    rd.onload=ev=>{
+      try{
+        const wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
+        const ws=wb.Sheets[wb.SheetNames[0]];
+        const linhas=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''});
+        vendasImp=[]; const issues=[]; const vistos={};
+        for(let i=1;i<linhas.length;i++){
+          const [nome,tel,email,cotas,valor,data]=linhas[i];
+          if(!nome||!email) continue;
+          const numeros=String(cotas).split(',').map(x=>x.trim()).filter(x=>x!=='').map(Number);
+          const val=parseValor(valor);
+          const item={comprador:String(nome).trim(),telefone:String(tel).trim(),
+            vendedor:String(email).trim().toLowerCase(),numeros,n_cotas:numeros.length,
+            valor:val,data:String(data||'').trim()};
+          const dup=numeros.filter((n,ix)=>numeros.indexOf(n)!==ix);
+          if(dup.length) issues.push({t:'warn',m:`<b>${item.comprador}</b>: cotas repetidas na linha (${dup.join(', ')})`});
+          if(Math.abs(val-numeros.length*5)>0.001)
+            issues.push({t:'err',m:`<b>${item.comprador}</b>: ${numeros.length} cotas deveriam ser ${BRL(numeros.length*5)}, veio ${BRL(val)}`});
+          numeros.forEach(n=>{vistos[n]=(vistos[n]||0)+1;});
+          vendasImp.push(item);
+        }
+        const repGlobal=Object.entries(vistos).filter(([n,c])=>c>1).map(([n])=>n);
+        if(repGlobal.length) issues.push({t:'err',m:`<b>ATEN&Ccedil;&Atilde;O:</b> cotas repetidas em linhas diferentes: ${repGlobal.slice(0,30).join(', ')}${repGlobal.length>30?'…':''}`});
+
+        $('dropTxt').innerHTML=`<b>${f.name}</b> carregado`;
+        $('fileStats').style.display='block';
+        $('fInfo').textContent=`${vendasImp.length} lançamento(s) • ${vendasImp.reduce((a,v)=>a+v.n_cotas,0).toLocaleString('pt-BR')} cotas • ${BRL(vendasImp.reduce((a,v)=>a+v.valor,0))} • ${new Set(vendasImp.map(v=>v.vendedor)).size} vendedor(es)`;
+        $('fileIssues').innerHTML=issues.length
+          ? issues.map(i=>`<div><span class="pill p-${i.t==='err'?'err':'warn'}">${i.t==='err'?'ERRO':'AVISO'}</span>${i.m}</div>`).join('')
+          : '<div><span class="pill p-ok">OK</span>Arquivo &iacute;ntegro.</div>';
+        $('panelImport').style.display='flex';
+        $('result').innerHTML='';
+      }catch(e){
+        $('fileIssues').innerHTML=`<div><span class="pill p-err">ERRO</span>Falha ao ler o arquivo: ${e.message}</div>`;
+      }
+    };
+    rd.readAsArrayBuffer(f);
+  }
+
+  async function chamarRPC(apenasConferir){
+    if(!senhaEl.value){$('result').innerHTML='<span class="pill p-err">ERRO</span>Informe a senha de importa&ccedil;&atilde;o.';return;}
+    if(!vendasImp.length) return;
+    $('btnDry').disabled=$('btnImport').disabled=true;
+    $('result').innerHTML=apenasConferir?'Conferindo contra o banco...':'Importando...';
+    try{
+      const r=await fetch(SUPA_URL+'/rest/v1/rpc/rpc_importar_rifa',{method:'POST',
+        headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},
+        body:JSON.stringify({p_senha:senhaEl.value,p_vendas:vendasImp,p_apenas_conferir:apenasConferir})});
+      const j=await r.json();
+      if(!r.ok||!j.ok){
+        $('result').innerHTML=`<span class="pill p-err">ERRO</span>${j.erro==='senha_invalida'?'Senha inv&aacute;lida.':(j.message||j.erro||'Falha na importa&ccedil;&atilde;o')}`;
+        return;
+      }
+      let h=`<div><span class="pill p-ok">${apenasConferir?'NOVAS':'IMPORTADAS'}</span>${j.novas} lan&ccedil;amento(s)`
+        +` &nbsp;<span class="pill p-warn">J&Aacute; EXISTIAM</span>${j.duplicadas}`
+        +` &nbsp;<span class="pill p-err">CONFLITOS</span>${j.conflitos.length}`
+        +` &nbsp;<span class="pill p-err">ERROS</span>${j.erros.length}</div>`;
+      const prob=[...j.conflitos.map(x=>({...x,tipo:'CONFLITO'})),...j.erros.map(x=>({...x,tipo:'ERRO'}))];
+      if(prob.length){
+        h+='<ul class="lista">'+prob.map(p=>
+          `<li><span class="pill p-err">${p.tipo}</span><span class="who">linha ${p.linha} — ${p.comprador}</span><br><span class="why">${p.motivo}</span></li>`).join('')+'</ul>';
+      }
+      if(apenasConferir&&j.novas>0) h+='<div style="margin-top:8px;font-size:12px;color:var(--muted)">Confer&ecirc;ncia conclu&iacute;da: pode clicar em IMPORTAR.</div>';
+      if(!apenasConferir){
+        h+='<div style="margin-top:8px;font-size:12px;color:var(--muted)">Importa&ccedil;&atilde;o conclu&iacute;da — recarregando o ranking...</div>';
+        $('result').innerHTML=h;
+        setTimeout(()=>location.reload(),2500);
+        return;
+      }
+      $('result').innerHTML=h;
+    }catch(e){
+      $('result').innerHTML=`<span class="pill p-err">ERRO</span>${e.message}`;
+    }finally{
+      $('btnDry').disabled=$('btnImport').disabled=false;
+    }
+  }
+  $('btnDry').onclick=()=>chamarRPC(true);
+  $('btnImport').onclick=()=>{if(confirm(`Importar ${vendasImp.length} lan\u00e7amento(s) para o banco?`))chamarRPC(false);};
 }
 
 carregar().then(d=>{
