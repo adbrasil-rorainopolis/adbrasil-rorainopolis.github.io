@@ -1,0 +1,16 @@
+{
+  "name": "Ranking — Show de Prêmios da Virada | AD Brasil Rorainópolis",
+  "short_name": "Ranking Rifa",
+  "description": "Ranking de vendedores da campanha Show de Prêmios da Virada — AD Brasil Rorainópolis",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fafaf9",
+  "theme_color": "#d97706",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
