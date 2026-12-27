@@ -33,8 +33,11 @@
   }
   .wrap{max-width:980px;margin:0 auto}
   header{text-align:center;margin-bottom:26px}
-  header img.logo{width:clamp(110px,22vw,170px);height:auto;margin-bottom:10px;
+  header .logos{display:flex;justify-content:center;align-items:center;gap:26px;margin-bottom:12px}
+  header img.logo{width:clamp(110px,22vw,170px);height:auto;
     filter:drop-shadow(0 6px 16px rgba(217,119,6,.18))}
+  header img.logo.rd{width:clamp(56px,12vw,78px);border-radius:18px;
+    box-shadow:0 8px 20px rgba(46,158,79,.25)}
   header .kicker{
     display:inline-block;font-size:11px;letter-spacing:.22em;text-transform:uppercase;
     color:var(--green);border:1px solid rgba(46,158,79,.4);padding:6px 14px;border-radius:999px;
@@ -151,7 +154,10 @@
 <body>
 <div class="wrap">
   <header>
-    <img class="logo" src="logo-ad-brasil.png" alt="AD Brasil">
+    <div class="logos">
+      <img class="logo" src="logo-ad-brasil.png" alt="AD Brasil">
+      <img class="logo rd" src="logo-rifa-digital.png" alt="Rifa Digital">
+    </div>
     <div><span class="kicker">Ranking de Vendedores</span></div>
     <h1>SHOW DE PR&Ecirc;MIOS DA VIRADA</h1>
     <p class="sub">AD Brasil Rorain&oacute;polis &bull; Campanha n&ordm; 5819577</p>
