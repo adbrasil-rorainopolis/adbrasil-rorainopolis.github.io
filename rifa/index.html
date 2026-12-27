@@ -145,9 +145,33 @@
     opacity:0;transition:.25s;pointer-events:none;box-shadow:0 10px 30px rgba(0,0,0,.25);z-index:50}
   #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
   @media(max-width:640px){
+    body{padding:20px 10px 70px}
     .pod,.pod.first{width:100%;padding-top:18px}
     td.hide-s,th.hide-s{display:none}
     .actions .btn{flex:1;justify-content:center}
+
+    /* tabela principal: larguras fixas para caber na tela sem rolar pro lado */
+    table.rank{table-layout:fixed}
+    table.rank th:nth-child(1){width:46px}
+    table.rank th:nth-child(5){width:54px}
+    table.rank th:nth-child(6){width:86px}
+    tr.seller td{padding:12px 8px}
+    td.who .n{font-size:14px}
+    td.num{font-size:13px}
+
+    /* detalhamento: cada venda vira um cartao empilhado */
+    table.sales thead{display:none}
+    table.sales tr{display:block;padding:10px 2px;border-bottom:1px solid #f0e9db}
+    table.sales tr:last-child{border-bottom:none}
+    table.sales td{display:block;padding:2px 0;border:none}
+    table.sales td.sc-tel{display:inline;font-size:11px;color:var(--subtle)}
+    table.sales td.sc-data{display:inline;font-size:11px;color:var(--subtle)}
+    table.sales td.sc-data::before{content:' \2022 '}
+    table.sales td.sc-comp{font-weight:700;font-size:14px}
+    table.sales td.sc-cot{display:inline;font-weight:800;color:var(--accent);font-size:13px}
+    table.sales td.sc-cot::after{content:' cota(s) \2014 '}
+    table.sales td.sc-val{display:inline;font-weight:700;color:var(--accent);font-size:13px}
+    table.sales td.sc-num{margin-top:4px}
   }
 </style>
 </head>
@@ -413,9 +437,9 @@ function render(){
     trd.className='detail';
     const hits = hitMap[v.email]||[];
     const rows = v.detalhes.map((s,i)=>`
-      <tr${hits.includes(i)?' class="hit"':''}><td>${s.comprador}</td><td>${s.telefone}</td><td>${s.data||''}</td>
-      <td class="num">${s.n_cotas}</td><td class="num">${BRL(s.valor)}</td>
-      <td class="nums"><b>${s.n_cotas} cota${s.n_cotas>1?'s':''}:</b> ${s.numeros.join(', ')}</td></tr>`).join('');
+      <tr${hits.includes(i)?' class="hit"':''}><td class="sc-comp">${s.comprador}</td><td class="sc-tel">${s.telefone}</td><td class="sc-data">${s.data||''}</td>
+      <td class="num sc-cot">${s.n_cotas}</td><td class="num sc-val">${BRL(s.valor)}</td>
+      <td class="nums sc-num"><b>${s.n_cotas} cota${s.n_cotas>1?'s':''}:</b> ${s.numeros.join(', ')}</td></tr>`).join('');
     trd.innerHTML = `<td colspan="6"><div class="detail-inner${isOpen?' open':''}">
       <div class="detail-head"><span>${v.vendas} venda${v.vendas>1?'s':''} lan\u00e7ada${v.vendas>1?'s':''}</span>
         <button class="btn-mini" data-copy="${v.email}">Copiar vendas</button></div>
