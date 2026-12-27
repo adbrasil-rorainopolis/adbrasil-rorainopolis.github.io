@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ranking &mdash; Show de Pr&ecirc;mios da Virada &bull; Rorain&oacute;polis</title>
+<style>
+  :root{
+    --bg:#0b1020; --bg2:#111936; --card:#17204a; --card2:#1d2a5e;
+    --gold:#f5c542; --gold2:#ffdf7e; --txt:#eef1ff; --muted:#9aa5d0;
+    --ok:#43d9a3; --line:#2a3770;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:'Segoe UI',system-ui,Arial,sans-serif;
+    background:radial-gradient(1200px 600px at 50% -10%,#243066 0%,var(--bg) 60%);
+    color:var(--txt); min-height:100vh; padding:24px 16px 60px;
+  }
+  .wrap{max-width:980px;margin:0 auto}
+  header{text-align:center;margin-bottom:28px}
+  header .kicker{
+    display:inline-block;font-size:12px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--gold);border:1px solid #6b5a1f;padding:6px 14px;border-radius:999px;
+    background:rgba(245,197,66,.08);margin-bottom:14px;
+  }
+  header h1{font-size:clamp(26px,5vw,42px);font-weight:800;letter-spacing:.5px;
+    background:linear-gradient(90deg,var(--gold2),var(--gold),#fff2c4,var(--gold));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  header p.sub{color:var(--muted);margin-top:8px;font-size:14px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:24px 0}
+  .card{background:linear-gradient(160deg,var(--card),var(--card2));border:1px solid var(--line);
+    border-radius:14px;padding:16px;text-align:center}
+  .card .num{font-size:26px;font-weight:800;color:var(--gold2)}
+  .card .lbl{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+  .legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-bottom:26px}
+  .leg-item{background:#0d1430;border:1px solid var(--line);border-radius:12px;padding:12px 16px;
+    font-size:13px;line-height:1.5}
+  .leg-item b{color:var(--gold2);display:block;font-size:11px;letter-spacing:.12em;
+    text-transform:uppercase;margin-bottom:3px}
+  .leg-item span{color:var(--muted)}
+  .progress{margin:6px 0 26px}
+  .progress .bar{height:14px;background:#0d1430;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .progress .fill{height:100%;width:0;background:linear-gradient(90deg,#caa12d,var(--gold),#ffe9a8);
+    border-radius:999px;transition:width 1.2s ease}
+  .progress .info{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px}
+  .podium{display:flex;align-items:flex-end;justify-content:center;gap:14px;margin:10px 0 30px;flex-wrap:wrap}
+  .pod{background:linear-gradient(160deg,var(--card),var(--card2));border:1px solid var(--line);
+    border-radius:16px;padding:18px 14px 14px;width:200px;text-align:center;position:relative}
+  .pod.first{width:220px;padding-top:26px;border-color:#8a7424;
+    box-shadow:0 0 40px rgba(245,197,66,.15)}
+  .pod .medal{width:46px;height:46px;border-radius:50%;margin:0 auto 10px;display:flex;
+    align-items:center;justify-content:center;font-weight:800;font-size:20px;color:#20213a}
+  .m1{background:linear-gradient(160deg,#ffe9a8,var(--gold))}
+  .m2{background:linear-gradient(160deg,#f0f2fa,#b9c0d4)}
+  .m3{background:linear-gradient(160deg,#f0c8a0,#b87a45)}
+  .pod .pos{font-size:11px;letter-spacing:.18em;color:var(--muted);text-transform:uppercase}
+  .pod .who{font-weight:700;margin:6px 0 2px;font-size:15px;word-break:break-word}
+  .pod .mail{font-size:11px;color:var(--muted);word-break:break-all}
+  .pod .cotas{margin-top:10px;font-size:22px;font-weight:800;color:var(--gold2)}
+  .pod .cotas small{font-size:11px;color:var(--muted);font-weight:400;display:block}
+  .controls{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+  .controls input,.controls select{
+    background:#0d1430;border:1px solid var(--line);color:var(--txt);border-radius:10px;
+    padding:10px 14px;font-size:14px;outline:none}
+  .controls input{flex:1;min-width:200px}
+  .controls input:focus,.controls select:focus{border-color:var(--gold)}
+  table.rank{width:100%;border-collapse:separate;border-spacing:0 8px}
+  table.rank th{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);
+    text-align:left;padding:4px 12px;user-select:none;white-space:nowrap}
+  tr.seller{background:linear-gradient(160deg,var(--card),var(--card2));cursor:pointer}
+  tr.seller td{padding:14px 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  tr.seller td:first-child{border-left:1px solid var(--line);border-radius:12px 0 0 12px;width:56px}
+  tr.seller td:last-child{border-right:1px solid var(--line);border-radius:0 12px 12px 0}
+  tr.seller:hover td{background:rgba(255,255,255,.03)}
+  .badge{display:inline-flex;width:34px;height:34px;border-radius:50%;align-items:center;
+    justify-content:center;font-weight:800;background:#0d1430;border:1px solid var(--line)}
+  .badge.b1{background:linear-gradient(160deg,#ffe9a8,var(--gold));color:#20213a;border:none}
+  .badge.b2{background:linear-gradient(160deg,#f0f2fa,#b9c0d4);color:#20213a;border:none}
+  .badge.b3{background:linear-gradient(160deg,#f0c8a0,#b87a45);color:#20213a;border:none}
+  td.who .n{font-weight:700;font-size:15px}
+  td.who .e{font-size:11px;color:var(--muted);word-break:break-all}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  td.num .v{font-weight:700}
+  .minibar{height:6px;background:#0d1430;border-radius:99px;margin-top:6px;overflow:hidden}
+  .minibar i{display:block;height:100%;background:linear-gradient(90deg,#caa12d,var(--gold))}
+  tr.detail td{background:#0d1430;border:1px solid var(--line);border-top:none;
+    border-radius:0 0 12px 12px;padding:0 12px}
+  .detail-inner{max-height:0;overflow:hidden;transition:max-height .35s ease}
+  .detail-inner.open{max-height:4000px}
+  table.sales{width:100%;border-collapse:collapse;margin:10px 0}
+  table.sales th{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);
+    text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+  table.sales td{padding:8px 10px;font-size:13px;border-bottom:1px solid #1a2450;vertical-align:top}
+  table.sales tr:last-child td{border-bottom:none}
+  table.sales tr.hit td{background:rgba(245,197,66,.08)}
+  table.sales tr.hit td:first-child{border-left:3px solid var(--gold)}
+  .nums{font-size:11px;color:var(--muted);line-height:1.7;word-break:break-word}
+  .nums b{color:var(--gold2)}
+  .toggle-hint{font-size:10px;color:var(--muted)}
+  tr.seller.open td{border-radius:0}
+  tr.seller.open td:first-child{border-radius:12px 0 0 0}
+  tr.seller.open td:last-child{border-radius:0 12px 0 0}
+  footer{margin-top:36px;text-align:center;font-size:12px;color:var(--muted);line-height:1.8}
+  .empty{text-align:center;color:var(--muted);padding:40px 0}
+  .status{text-align:center;padding:80px 0;color:var(--muted);font-size:15px}
+  .status .spinner{width:36px;height:36px;margin:0 auto 14px;border-radius:50%;
+    border:3px solid var(--line);border-top-color:var(--gold);animation:spin .9s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .status .err{color:#ff9a9a}
+  @media(max-width:640px){
+    .pod,.pod.first{width:100%;padding-top:18px}
+    td.hide-s,th.hide-s{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">Ranking de Vendedores</div>
+    <h1>SHOW DE PR&Ecirc;MIOS DA VIRADA</h1>
+    <p class="sub">AD Brasil Rorain&oacute;polis &bull; Campanha n&ordm; 5819577</p>
+  </header>
+
+  <div id="loading" class="status"><div class="spinner"></div>Carregando dados da campanha...</div>
+
+  <div id="app" style="display:none">
+    <div class="cards">
+      <div class="card"><div class="num" id="cValor"></div><div class="lbl">Arrecadado</div></div>
+      <div class="card"><div class="num" id="cCotas"></div><div class="lbl">Cotas vendidas</div></div>
+      <div class="card"><div class="num" id="cReservas"></div><div class="lbl">Reservas pagas</div></div>
+      <div class="card"><div class="num" id="cVend"></div><div class="lbl">Vendedores</div></div>
+      <div class="card"><div class="num" id="cComp"></div><div class="lbl">Compradores</div></div>
+    </div>
+
+    <div class="legend">
+      <div class="leg-item"><b>Arrecadado</b><span>Soma em reais de todas as cotas pagas na campanha.</span></div>
+      <div class="leg-item"><b>Cotas vendidas</b><span>Quantidade de n&uacute;meros pagos. Cada cota custa R$ 5,00.</span></div>
+      <div class="leg-item"><b>Reservas pagas</b><span>Quantidade de lan&ccedil;amentos (compras) confirmados no sistema.</span></div>
+      <div class="leg-item"><b>Vendedores</b><span>Irm&atilde;os que lan&ccedil;aram as vendas, identificados pelo e-mail usado no lan&ccedil;amento.</span></div>
+      <div class="leg-item"><b>Compradores</b><span>Pessoas que compraram cotas, contadas pelo n&uacute;mero de telefone.</span></div>
+    </div>
+
+    <div class="progress">
+      <div class="bar"><div class="fill" id="fill"></div></div>
+      <div class="info"><span id="pLeft"></span><span id="pRight"></span></div>
+    </div>
+
+    <div class="podium" id="podium"></div>
+
+    <div class="controls">
+      <input type="text" id="busca" placeholder="Filtrar por vendedor, comprador ou telefone...">
+      <select id="ordem">
+        <option value="cotas">Ordenar: Cotas</option>
+        <option value="valor">Ordenar: Valor (R$)</option>
+        <option value="compradores">Ordenar: Compradores</option>
+        <option value="email">Ordenar: A&ndash;Z</option>
+      </select>
+    </div>
+
+    <table class="rank">
+      <thead><tr>
+        <th></th>
+        <th>Vendedor</th>
+        <th class="num hide-s">Vendas</th>
+        <th class="num hide-s">Compradores</th>
+        <th class="num">Cotas</th>
+        <th class="num">Valor</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="empty" id="empty" style="display:none">Nenhum resultado para a busca.</div>
+
+    <footer>
+      <div>Clique em um vendedor para ver o detalhamento das vendas.</div>
+      <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
+    </footer>
+  </div>
+</div>
+
+<script>
+const SUPA_URL = 'https://ptegydkazodwbmjnfwnp.supabase.co';
+const SUPA_KEY = 'sb_publishable_zr3zXJIiM5DpvMZUdvUOVg_ats4dmQy';
+const META_COTAS = 10000, PRECO = 5;
+const BRL = v => v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+
+function apelido(email){
+  return email.split('@')[0].replace(/[._]/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+}
+
+async function carregar(){
+  const r = await fetch(SUPA_URL+'/rest/v1/vw_rifa_vendas?select=*', {
+    headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY}
+  });
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  const rows = await r.json();
+
+  const map = {};
+  rows.forEach(s=>{
+    const e = s.vendedor;
+    if(!map[e]) map[e] = {email:e, apelido:apelido(e), vendas:0, cotas:0, valor:0, compradores:new Set(), detalhes:[]};
+    const d = map[e];
+    d.vendas++; d.cotas += s.n_cotas; d.valor += Number(s.valor);
+    d.compradores.add(s.comprador.toLowerCase());
+    d.detalhes.push({comprador:s.comprador, telefone:s.telefone, data:s.data_lancamento,
+                     n_cotas:s.n_cotas, valor:Number(s.valor), numeros:s.numeros});
+  });
+  const vendedores = Object.values(map).map(d=>({...d, compradores:d.compradores.size,
+    detalhes:d.detalhes.sort((a,b)=>a.data<b.data?-1:1)}));
+  vendedores.sort((a,b)=>b.cotas-a.cotas||b.valor-a.valor||a.email.localeCompare(b.email));
+
+  return {
+    vendedores,
+    totais:{
+      valor: rows.reduce((a,s)=>a+Number(s.valor),0),
+      cotas: rows.reduce((a,s)=>a+s.n_cotas,0),
+      reservas: rows.length,
+      compradores: new Set(rows.map(s=>s.telefone)).size
+    }
+  };
+}
+
+let DATA=null, maxCotas=1;
+let sortKey='cotas', busca='';
+const openRows = new Set(), closedManually = new Set();
+
+function preencherTotais(){
+  document.getElementById('cValor').textContent = BRL(DATA.totais.valor);
+  document.getElementById('cCotas').textContent = DATA.totais.cotas.toLocaleString('pt-BR');
+  document.getElementById('cReservas').textContent = DATA.totais.reservas;
+  document.getElementById('cVend').textContent = DATA.vendedores.length;
+  document.getElementById('cComp').textContent = DATA.totais.compradores;
+  document.getElementById('gerado').textContent = new Date().toLocaleString('pt-BR');
+  const pct = DATA.totais.cotas/META_COTAS*100;
+  requestAnimationFrame(()=>{ document.getElementById('fill').style.width = Math.max(pct,1.5)+'%'; });
+  document.getElementById('pLeft').textContent = DATA.totais.cotas.toLocaleString('pt-BR')+' cotas vendidas';
+  document.getElementById('pRight').textContent = pct.toFixed(1).replace('.',',')+'% de '+META_COTAS.toLocaleString('pt-BR');
+}
+
+function podium(){
+  const ord = [...DATA.vendedores].sort((a,b)=>b.cotas-a.cotas||b.valor-a.valor);
+  document.getElementById('podium').innerHTML = ord.slice(0,3).map((v,i)=>{
+    const p = i+1;
+    return `<div class="pod ${p===1?'first':''}">
+      <div class="pos">${p}&ordm; lugar</div>
+      <div class="medal m${p}">${p}</div>
+      <div class="who">${v.apelido}</div>
+      <div class="mail">${v.email}</div>
+      <div class="cotas">${v.cotas}<small>cotas &bull; ${BRL(v.valor)}</small></div>
+    </div>`;
+  }).join('');
+}
+
+function matchSale(s, q, qDigits){
+  if(s.comprador.toLowerCase().includes(q)) return true;
+  if(s.telefone.toLowerCase().includes(q)) return true;
+  if(qDigits.length>=4 && s.telefone.replace(/\D/g,'').includes(qDigits)) return true;
+  return false;
+}
+
+function render(){
+  const q = busca.toLowerCase().trim();
+  const qDigits = q.replace(/\D/g,'');
+  const hitMap = {}, autoOpen = new Set();
+  let list = [...DATA.vendedores];
+  if(q){
+    list = list.filter(v=>{
+      const matchSeller = v.email.includes(q)||v.apelido.toLowerCase().includes(q);
+      const hits = v.detalhes.map((s,i)=>matchSale(s,q,qDigits)?i:-1).filter(i=>i>=0);
+      if(matchSeller){ hitMap[v.email]=[]; return true; }
+      if(hits.length){ hitMap[v.email]=hits; autoOpen.add(v.email); return true; }
+      return false;
+    });
+  }
+  const cmp = {
+    cotas:(a,b)=>b.cotas-a.cotas||b.valor-a.valor,
+    valor:(a,b)=>b.valor-a.valor||b.cotas-a.cotas,
+    compradores:(a,b)=>b.compradores-a.compradores||b.cotas-a.cotas,
+    email:(a,b)=>a.email.localeCompare(b.email),
+  }[sortKey];
+  const ordemGeral = [...DATA.vendedores].sort((a,b)=>b.cotas-a.cotas||b.valor-a.valor);
+  const posMap = {}; ordemGeral.forEach((v,i)=>posMap[v.email]=i+1);
+  list.sort(cmp);
+
+  const tb = document.getElementById('tbody');
+  document.getElementById('empty').style.display = list.length? 'none':'block';
+  tb.innerHTML = '';
+  list.forEach(v=>{
+    const pos = posMap[v.email];
+    const isOpen = (openRows.has(v.email)||autoOpen.has(v.email)) && !closedManually.has(v.email);
+    const tr = document.createElement('tr');
+    tr.className = 'seller'+(isOpen?' open':'');
+    tr.innerHTML = `
+      <td><span class="badge b${pos<=3?pos:''}">${pos}</span></td>
+      <td class="who"><div class="n">${v.apelido}</div><div class="e">${v.email}</div>
+        <div class="minibar"><i style="width:${(v.cotas/maxCotas*100).toFixed(1)}%"></i></div>
+        <span class="toggle-hint">ver vendas ▾</span></td>
+      <td class="num hide-s"><span class="v">${v.vendas}</span></td>
+      <td class="num hide-s"><span class="v">${v.compradores}</span></td>
+      <td class="num"><span class="v">${v.cotas}</span></td>
+      <td class="num"><span class="v">${BRL(v.valor)}</span></td>`;
+    const trd = document.createElement('tr');
+    trd.className='detail';
+    const hits = hitMap[v.email]||[];
+    const rows = v.detalhes.map((s,i)=>`
+      <tr${hits.includes(i)?' class="hit"':''}><td>${s.comprador}</td><td>${s.telefone}</td><td>${s.data||''}</td>
+      <td class="num">${s.n_cotas}</td><td class="num">${BRL(s.valor)}</td>
+      <td class="nums"><b>${s.n_cotas} cota${s.n_cotas>1?'s':''}:</b> ${s.numeros.join(', ')}</td></tr>`).join('');
+    trd.innerHTML = `<td colspan="6"><div class="detail-inner${isOpen?' open':''}">
+      <table class="sales"><thead><tr>
+        <th>Comprador</th><th>Telefone</th><th>Data</th><th style="text-align:right">Cotas</th>
+        <th style="text-align:right">Valor</th><th>N&uacute;meros</th>
+      </tr></thead><tbody>${rows}</tbody></table></div></td>`;
+    tr.onclick = ()=>{
+      const inner = trd.querySelector('.detail-inner');
+      if(inner.classList.contains('open')){
+        inner.classList.remove('open'); tr.classList.remove('open');
+        openRows.delete(v.email); closedManually.add(v.email);
+      }else{
+        inner.classList.add('open'); tr.classList.add('open');
+        openRows.add(v.email); closedManually.delete(v.email);
+      }
+    };
+    tb.appendChild(tr); tb.appendChild(trd);
+  });
+}
+
+document.getElementById('busca').addEventListener('input',e=>{busca=e.target.value;render();});
+document.getElementById('ordem').addEventListener('change',e=>{sortKey=e.target.value;render();});
+
+carregar().then(d=>{
+  DATA = d;
+  maxCotas = Math.max(1, ...d.vendedores.map(v=>v.cotas));
+  document.getElementById('loading').style.display='none';
+  document.getElementById('app').style.display='block';
+  preencherTotais(); podium(); render();
+}).catch(e=>{
+  document.getElementById('loading').innerHTML =
+    '<div class="err">N&atilde;o foi poss&iacute;vel carregar os dados.<br>Verifique sua internet e recarregue a p&aacute;gina.</div>';
+  console.error(e);
+});
+</script>
+</body>
+</html>
