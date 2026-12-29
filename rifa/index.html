@@ -391,7 +391,7 @@
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
       <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
-      <div><span class="versao">VERS&Atilde;O v14</span>
+      <div><span class="versao">VERS&Atilde;O v15</span>
         <button class="lockbtn" id="lockBtn" title="Acesso restrito" aria-label="Acesso restrito"><svg viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/></svg></button></div>
     </footer>
   </div>
@@ -445,6 +445,7 @@ let DATA=null, maxCotas=1;
 let VINC={};
 let sortKey='cotas', busca='';
 const escA=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+const nomeVend=v=>(VINC[v.email]||{}).nome||v.apelido;
 const openRows = new Set(), closedManually = new Set();
 
 function toast(msg){
@@ -472,7 +473,7 @@ function txtTop10(){
   t += 'Quem vende mais \u00e9 quem _lan\u00e7ou_ mais compras usando o pr\u00f3prio e-mail. ';
   t += 'Cada cota = 1 n\u00famero da rifa (R$ 5,00).\n\n*TOP 10 \u2014 MAIORES VENDEDORES*\n';
   ord.forEach((v,i)=>{
-    t += `\n${medalha(i)} *${i+1}\u00ba* ${v.apelido}\n`;
+    t += `\n${medalha(i)} *${i+1}\u00ba* ${nomeVend(v)}\n`;
     t += `${v.email}\n`;
     t += `${v.cotas} cotas \u2022 ${BRL(v.valor)} \u2022 ${v.compradores} comprador${v.compradores>1?'es':''}\n`;
   });
@@ -481,7 +482,7 @@ function txtTop10(){
   return t;
 }
 function txtVendedor(v){
-  let t = `*VENDAS DE ${v.apelido.toUpperCase()}*\n${v.email}\n\n`;
+  let t = `*VENDAS DE ${nomeVend(v).toUpperCase()}*\n${v.email}\n\n`;
   v.detalhes.forEach(s=>{
     t += `\u2022 ${s.comprador} \u2014 ${s.n_cotas} cota${s.n_cotas>1?'s':''} (${s.numeros.join(', ')}) \u2014 ${BRL(s.valor)}\n`;
   });
@@ -510,7 +511,7 @@ function podium(){
     return `<div class="pod ${p===1?'first':''}">
       <div class="pos">${p}&ordm; lugar</div>
       <div class="medal m${p}">${p}</div>
-      <div class="who">${v.apelido}</div>
+      <div class="who">${nomeVend(v)}</div>
       <div class="mail">${v.email}</div>
       <div class="cotas">${v.cotas}<small>cotas &bull; ${BRL(v.valor)}</small></div>
     </div>`;
@@ -564,7 +565,7 @@ function render(){
   }
   if(q){
     list = list.filter(v=>{
-      const matchSeller = v.email.includes(q)||v.apelido.toLowerCase().includes(q);
+      const matchSeller = v.email.includes(q)||v.apelido.toLowerCase().includes(q)||nomeVend(v).toLowerCase().includes(q);
       const hits = v.detalhes.map((s,i)=>matchSale(s,q,qDigits)?i:-1).filter(i=>i>=0);
       if(matchSeller){ hitMap[v.email]=[]; return true; }
       if(hits.length){ hitMap[v.email]=hits; autoOpen.add(v.email); return true; }
@@ -591,7 +592,7 @@ function render(){
     tr.className = 'seller'+(isOpen?' open':'');
     tr.innerHTML = `
       <td><span class="badge b${pos<=3?pos:''}">${pos}</span></td>
-      <td class="who"><div class="n">${v.apelido}</div><div class="e">${v.email}</div>
+      <td class="who"><div class="n">${nomeVend(v)}</div><div class="e">${v.email}</div>
         ${(VINC[v.email]||{}).congregacao?`<div class="e2">${VINC[v.email].congregacao} \u2022 ${VINC[v.email].conselho||''}</div>`:''}
         <div class="minibar"><i style="width:${(v.cotas/maxCotas*100).toFixed(1)}%"></i></div>
         <div class="meta-mob">${v.vendas} venda${v.vendas>1?'s':''} \u2022 ${v.compradores} comprador${v.compradores>1?'es':''}</div>
@@ -616,7 +617,7 @@ function render(){
       </tr></thead><tbody>${rows}</tbody></table></div></td>`;
     trd.querySelector('[data-copy]').onclick = ev=>{
       ev.stopPropagation();
-      copiar(txtVendedor(v), 'Vendas de '+v.apelido+' copiadas!');
+      copiar(txtVendedor(v), 'Vendas de '+nomeVend(v)+' copiadas!');
     };
     tr.onclick = ()=>{
       const inner = trd.querySelector('.detail-inner');
@@ -1040,7 +1041,7 @@ async function carregarGrupos(){
     if(Array.isArray(rv)){
       VINC={}; rv.forEach(v=>{ if(v.email) VINC[v.email]={nome:v.nome||'',congregacao:v.congregacao||'',conselho:v.conselho||''}; });
       preencherFiltros();
-      if(DATA) render();
+      if(DATA){podium();render();}
     }
     if(!Array.isArray(rc)||!Array.isArray(rg)||(!rc.length&&!rg.length)) return;
     const ord=(l,campo)=>[...l.filter(x=>x[campo]!=='Nao vinculado'),
