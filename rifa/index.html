@@ -108,6 +108,7 @@
   .badge.b3{background:linear-gradient(160deg,#e8b48a,#b87a45);color:#fff;border:none}
   td.who .n{font-weight:700;font-size:15px}
   td.who .e{font-size:11px;color:var(--subtle);word-break:break-all}
+  td.who .e2{font-size:10px;color:var(--accent);font-weight:700;word-break:break-all;margin-top:1px}
   td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   td.num .v{font-weight:700}
   .minibar{height:6px;background:#f1ede4;border-radius:99px;margin-top:6px;overflow:hidden}
@@ -352,10 +353,20 @@
       <div class="info"><span id="pLeft"></span><span id="pRight"></span></div>
     </div>
 
+    <div id="grpWrap" style="display:none">
+      <h2 class="sec-title">Ranking por Conselho</h2>
+      <div id="rankCons"></div>
+      <h2 class="sec-title">Ranking por Congregação</h2>
+      <div id="rankCong"></div>
+    </div>
+
+    <h2 class="sec-title">Ranking de Vendedores</h2>
     <div class="podium" id="podium"></div>
 
     <div class="controls">
       <input type="text" id="busca" placeholder="Buscar por vendedor, comprador ou telefone">
+      <select id="fCons"><option value="">Todos os conselhos</option></select>
+      <select id="fCong"><option value="">Todas as congregações</option></select>
       <select id="ordem">
         <option value="cotas">Ordenar: Cotas</option>
         <option value="valor">Ordenar: Valor (R$)</option>
@@ -377,17 +388,10 @@
     </table>
     <div class="empty" id="empty" style="display:none">Nenhum resultado para a busca.</div>
 
-    <div id="grpWrap" style="display:none">
-      <h2 class="sec-title">Ranking por Conselho</h2>
-      <div id="rankCons"></div>
-      <h2 class="sec-title">Ranking por Congregação</h2>
-      <div id="rankCong"></div>
-    </div>
-
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
       <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
-      <div><span class="versao">VERS&Atilde;O v13</span>
+      <div><span class="versao">VERS&Atilde;O v14</span>
         <button class="lockbtn" id="lockBtn" title="Acesso restrito" aria-label="Acesso restrito"><svg viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/></svg></button></div>
     </footer>
   </div>
@@ -438,7 +442,9 @@ async function carregar(){
 }
 
 let DATA=null, maxCotas=1;
+let VINC={};
 let sortKey='cotas', busca='';
+const escA=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 const openRows = new Set(), closedManually = new Set();
 
 function toast(msg){
@@ -518,11 +524,44 @@ function matchSale(s, q, qDigits){
   return false;
 }
 
+function preencherFiltros(){
+  const vals=Object.values(VINC);
+  const cons=[...new Set(vals.map(v=>v.conselho).filter(Boolean))]
+    .sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true}));
+  const consSel=$('fCons').value;
+  $('fCons').innerHTML='<option value="">Todos os conselhos</option>'+
+    cons.map(c=>`<option value="${escA(c)}">${escA(c)}</option>`).join('')+
+    '<option value="__nv">Sem v&iacute;nculo</option>';
+  $('fCons').value=[...cons,'__nv'].includes(consSel)?consSel:'';
+  const cSel=$('fCons').value;
+  const congs=[...new Set(vals.filter(v=>!cSel||(cSel!=='__nv'&&v.conselho===cSel))
+    .map(v=>v.congregacao).filter(Boolean))]
+    .sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  const congSel=$('fCong').value;
+  $('fCong').innerHTML='<option value="">Todas as congrega&ccedil;&otilde;es</option>'+
+    congs.map(c=>`<option value="${escA(c)}">${escA(c)}</option>`).join('')+
+    (cSel!=='__nv'?'<option value="__nv">Sem v&iacute;nculo</option>':'');
+  $('fCong').value=[...congs,'__nv'].includes(congSel)?congSel:'';
+  $('fCong').disabled=(cSel==='__nv');
+}
+
 function render(){
   const q = busca.toLowerCase().trim();
   const qDigits = q.replace(/\D/g,'');
   const hitMap = {}, autoOpen = new Set();
+  const fc = $('fCons') ? $('fCons').value : '';
+  const fg = $('fCong') ? $('fCong').value : '';
   let list = [...DATA.vendedores];
+  if(fc||fg){
+    list = list.filter(v=>{
+      const iv=VINC[v.email]||{};
+      if(fc==='__nv'){ if(iv.conselho) return false; }
+      else if(fc && iv.conselho!==fc) return false;
+      if(fg==='__nv'){ if(iv.congregacao) return false; }
+      else if(fg && iv.congregacao!==fg) return false;
+      return true;
+    });
+  }
   if(q){
     list = list.filter(v=>{
       const matchSeller = v.email.includes(q)||v.apelido.toLowerCase().includes(q);
@@ -538,7 +577,7 @@ function render(){
     compradores:(a,b)=>b.compradores-a.compradores||b.cotas-a.cotas,
     email:(a,b)=>a.email.localeCompare(b.email),
   }[sortKey];
-  const ordemGeral = [...DATA.vendedores].sort((a,b)=>b.cotas-a.cotas||b.valor-a.valor);
+  const ordemGeral = [...list].sort((a,b)=>b.cotas-a.cotas||b.valor-a.valor);
   const posMap = {}; ordemGeral.forEach((v,i)=>posMap[v.email]=i+1);
   list.sort(cmp);
 
@@ -553,6 +592,7 @@ function render(){
     tr.innerHTML = `
       <td><span class="badge b${pos<=3?pos:''}">${pos}</span></td>
       <td class="who"><div class="n">${v.apelido}</div><div class="e">${v.email}</div>
+        ${(VINC[v.email]||{}).congregacao?`<div class="e2">${VINC[v.email].congregacao} \u2022 ${VINC[v.email].conselho||''}</div>`:''}
         <div class="minibar"><i style="width:${(v.cotas/maxCotas*100).toFixed(1)}%"></i></div>
         <div class="meta-mob">${v.vendas} venda${v.vendas>1?'s':''} \u2022 ${v.compradores} comprador${v.compradores>1?'es':''}</div>
         <span class="toggle-hint">ver vendas ▾</span></td>
@@ -594,6 +634,8 @@ function render(){
 
 $('busca').addEventListener('input',e=>{busca=e.target.value;render();});
 $('ordem').addEventListener('change',e=>{sortKey=e.target.value;render();});
+$('fCons').addEventListener('change',()=>{preencherFiltros();render();});
+$('fCong').addEventListener('change',()=>render());
 
 if('serviceWorker' in navigator){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
@@ -990,10 +1032,16 @@ $('btnImgCong').onclick=()=>{
 async function carregarGrupos(){
   try{
     const hdr={'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY};
-    const [rc,rg]=await Promise.all([
+    const [rc,rg,rv]=await Promise.all([
       fetch(SUPA_URL+'/rest/v1/vw_rifa_conselhos?select=*',{headers:hdr}).then(r=>r.json()),
-      fetch(SUPA_URL+'/rest/v1/vw_rifa_congregacoes?select=*',{headers:hdr}).then(r=>r.json())
+      fetch(SUPA_URL+'/rest/v1/vw_rifa_congregacoes?select=*',{headers:hdr}).then(r=>r.json()),
+      fetch(SUPA_URL+'/rest/v1/vw_rifa_vendedores?select=*',{headers:hdr}).then(r=>r.json())
     ]);
+    if(Array.isArray(rv)){
+      VINC={}; rv.forEach(v=>{ if(v.email) VINC[v.email]={nome:v.nome||'',congregacao:v.congregacao||'',conselho:v.conselho||''}; });
+      preencherFiltros();
+      if(DATA) render();
+    }
     if(!Array.isArray(rc)||!Array.isArray(rg)||(!rc.length&&!rg.length)) return;
     const ord=(l,campo)=>[...l.filter(x=>x[campo]!=='Nao vinculado'),
                           ...l.filter(x=>x[campo]==='Nao vinculado')];
