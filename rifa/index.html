@@ -387,7 +387,7 @@
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
       <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
-      <div><span class="versao">VERS&Atilde;O v12</span>
+      <div><span class="versao">VERS&Atilde;O v13</span>
         <button class="lockbtn" id="lockBtn" title="Acesso restrito" aria-label="Acesso restrito"><svg viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/></svg></button></div>
     </footer>
   </div>
@@ -855,7 +855,8 @@ function ativarAdmin(){
         body:JSON.stringify({p_senha:senhaEl.value,p_itens:itens})});
       const j=await r.json();
       if(!r.ok||!j.ok){$('vResult').innerHTML=`<span class="pill p-err">ERRO</span>${j&&j.erro==='senha_invalida'?'Senha inv&aacute;lida.':(j.message||j.erro||'Falha ao salvar')}`;}
-      else{$('vResult').innerHTML=`<span class="pill p-ok">OK</span>${j.salvos} vendedor(es) salvos.`;}
+      else{$('vResult').innerHTML=`<span class="pill p-ok">OK</span>${j.salvos} vendedor(es) salvos &mdash; rankings atualizados.`;
+        carregarGrupos();}
     }catch(e){$('vResult').innerHTML=`<span class="pill p-err">ERRO</span>${e.message}`;}
     $('vSave').disabled=false;
   };
