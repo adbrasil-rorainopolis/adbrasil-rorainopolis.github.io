@@ -144,6 +144,19 @@
   .lockbtn:hover{opacity:1;color:var(--accent)}
   .lockbtn svg{width:13px;height:13px;fill:currentColor;display:block}
   .empty{text-align:center;color:var(--muted);padding:40px 0}
+  .sec-title{font-size:13px;letter-spacing:.15em;text-transform:uppercase;
+    color:var(--primary);font-weight:800;margin:30px 0 12px}
+  .grow{display:flex;align-items:center;gap:12px;background:var(--surface);
+    border:1px solid var(--border);border-radius:14px;padding:13px 16px;
+    margin-bottom:8px;box-shadow:var(--shadow)}
+  .grow .nm{flex:1;min-width:0;font-weight:700;font-size:14px}
+  .grow .nm small{display:block;font-weight:400;font-size:11px;color:var(--subtle);margin-top:2px}
+  .grow .vl{text-align:right;font-weight:800;color:var(--accent);font-size:15px;
+    white-space:nowrap;font-variant-numeric:tabular-nums}
+  .grow .vl small{display:block;font-weight:400;font-size:10px;color:var(--subtle)}
+  .grow.naovinc{border-style:dashed;opacity:.75}
+  .grow .gbar{height:5px;background:#f1ede4;border-radius:99px;margin-top:6px;overflow:hidden}
+  .grow .gbar i{display:block;height:100%;background:linear-gradient(90deg,#b45309,var(--primary))}
   .status{text-align:center;padding:80px 0;color:var(--muted);font-size:15px}
   .status .spinner{width:36px;height:36px;margin:0 auto 14px;border-radius:50%;
     border:3px solid var(--border);border-top-color:var(--primary);animation:spin .9s linear infinite}
@@ -358,10 +371,17 @@
     </table>
     <div class="empty" id="empty" style="display:none">Nenhum resultado para a busca.</div>
 
+    <div id="grpWrap" style="display:none">
+      <h2 class="sec-title">Ranking por Conselho</h2>
+      <div id="rankCons"></div>
+      <h2 class="sec-title">Ranking por Congregação</h2>
+      <div id="rankCong"></div>
+    </div>
+
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
       <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
-      <div><span class="versao">VERS&Atilde;O v10</span>
+      <div><span class="versao">VERS&Atilde;O v11</span>
         <button class="lockbtn" id="lockBtn" title="Acesso restrito" aria-label="Acesso restrito"><svg viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/></svg></button></div>
     </footer>
   </div>
@@ -836,6 +856,37 @@ function ativarAdmin(){
   carregarVinc();
 }
 if(ADMIN) ativarAdmin();
+
+/* ===== Rankings agrupados: conselho + congregacao ===== */
+async function carregarGrupos(){
+  try{
+    const hdr={'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY};
+    const [rc,rg]=await Promise.all([
+      fetch(SUPA_URL+'/rest/v1/vw_rifa_conselhos?select=*',{headers:hdr}).then(r=>r.json()),
+      fetch(SUPA_URL+'/rest/v1/vw_rifa_congregacoes?select=*',{headers:hdr}).then(r=>r.json())
+    ]);
+    if(!Array.isArray(rc)||!Array.isArray(rg)||(!rc.length&&!rg.length)) return;
+    const ord=(l,campo)=>[...l.filter(x=>x[campo]!=='Nao vinculado'),
+                          ...l.filter(x=>x[campo]==='Nao vinculado')];
+    const renderGrp=(el,lista,campo,mostraCons)=>{
+      const mx=Math.max(1,...lista.map(x=>x.cotas||0));
+      el.innerHTML=lista.map((x,i)=>{
+        const nv=x[campo]==='Nao vinculado';
+        return `<div class="grow ${nv?'naovinc':''}">
+          <div class="badge ${!nv&&i<3?'b'+(i+1):''}">${nv?'—':i+1}</div>
+          <div class="nm">${x[campo]==='Nao vinculado'?'Aguardando vínculo':x[campo]}
+            <small>${mostraCons&&x.conselho?x.conselho+' • ':''}${x.vendedores} vendedor(es) • ${x.lancamentos} lançamento(s)</small>
+            <div class="gbar"><i style="width:${(x.cotas/mx*100).toFixed(1)}%"></i></div></div>
+          <div class="vl">${x.cotas}<small>cotas • ${BRL(x.valor)}</small></div>
+        </div>`;
+      }).join('');
+    };
+    renderGrp($('rankCons'),ord(rc,'conselho'),'conselho',false);
+    renderGrp($('rankCong'),ord(rg,'congregacao'),'congregacao',true);
+    $('grpWrap').style.display='block';
+  }catch(e){/* se falhar, so nao mostra as secoes */}
+}
+carregarGrupos();
 
 carregar().then(d=>{
   DATA = d;
