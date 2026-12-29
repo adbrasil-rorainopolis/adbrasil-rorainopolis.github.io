@@ -177,6 +177,30 @@
   .lista li:last-child{border-bottom:none}
   .lista .who{color:var(--accent);font-weight:600}
   .lista .why{color:var(--muted)}
+  .admin-sep{border-top:1px dashed var(--border-strong);margin:20px 0 16px}
+  .stats{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .stat{background:var(--input);border:1px solid var(--border);border-radius:10px;
+    padding:5px 11px;font-size:12px;color:var(--muted)}
+  .stat b{color:var(--txt)}
+  .chk{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-bottom:8px}
+  .vinc-wrap{max-height:420px;overflow-y:auto;border:1px solid var(--border);
+    border-radius:10px;background:var(--surface)}
+  table.vinc-table{width:100%;border-collapse:collapse}
+  table.vinc-table th{font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+    color:var(--muted);text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);
+    position:sticky;top:0;background:var(--surface)}
+  table.vinc-table td{padding:6px 8px;border-bottom:1px solid #f0e9db;font-size:12px;vertical-align:middle}
+  table.vinc-table tr:last-child td{border-bottom:none}
+  table.vinc-table tr.pendente td{background:rgba(245,158,11,.07)}
+  table.vinc-table td .em{font-size:11px;color:var(--accent);font-weight:600;word-break:break-all}
+  table.vinc-table td .ct{font-size:11px;color:var(--subtle);text-align:right;white-space:nowrap}
+  table.vinc-table input[type=text],table.vinc-table select{width:100%;background:var(--input);
+    border:1px solid var(--border);border-radius:7px;padding:6px 8px;font-size:12px;
+    color:var(--txt);outline:none}
+  table.vinc-table input[type=text]:focus,table.vinc-table select:focus{border-color:var(--primary)}
+  .c-badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:10px;font-weight:700;
+    background:var(--primary-light);color:var(--accent);white-space:nowrap}
+  .c-badge.none{background:transparent;color:var(--subtle);border:1px dashed var(--border)}
   .btns{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
   .btns .btn{flex:1;min-width:150px;justify-content:center}
   @media(max-width:640px){
@@ -282,6 +306,26 @@
         <button class="btn primary" id="btnImport">IMPORTAR</button>
       </div>
       <div class="result" id="result"></div>
+
+      <div class="admin-sep"></div>
+      <div class="admin-title">Vincular vendedores &rarr; congrega&ccedil;&atilde;o / conselho</div>
+      <div class="stats" id="vStats"></div>
+      <div class="chk"><input type="checkbox" id="vSoPend"><label for="vSoPend" style="margin:0">Mostrar s&oacute; quem falta vincular</label></div>
+      <div class="vinc-wrap">
+        <table class="vinc-table">
+          <thead><tr>
+            <th>E-mail</th><th style="text-align:right">Cotas</th>
+            <th style="width:20%">Nome</th><th style="width:30%">Congrega&ccedil;&atilde;o (oficial)</th>
+            <th style="width:100px">Conselho</th>
+          </tr></thead>
+          <tbody id="vTbody"></tbody>
+        </table>
+      </div>
+      <div class="btns">
+        <button class="btn" id="vReload">Recarregar</button>
+        <button class="btn primary" id="vSave">Salvar v&iacute;nculos</button>
+      </div>
+      <div class="result" id="vResult"></div>
     </div>
 
     <div class="progress">
@@ -317,7 +361,7 @@
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
       <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
-      <div><span class="versao">VERS&Atilde;O v9</span>
+      <div><span class="versao">VERS&Atilde;O v10</span>
         <button class="lockbtn" id="lockBtn" title="Acesso restrito" aria-label="Acesso restrito"><svg viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/></svg></button></div>
     </footer>
   </div>
@@ -692,6 +736,104 @@ function ativarAdmin(){
   }
   $('btnDry').onclick=()=>chamarRPC(true);
   $('btnImport').onclick=()=>{if(confirm(`Importar ${vendasImp.length} lan\u00e7amento(s) para o banco?`))chamarRPC(false);};
+
+  /* ===== Vinculacao vendedor -> congregacao / conselho ===== */
+  const escH=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  let vRows=[],vCongMap={},vCongsByCons={};
+  const vConsOrder=()=>Object.keys(vCongsByCons).sort((a,b)=>{
+    const na=parseInt((a.match(/\d+/)||['999'])[0]),nb=parseInt((b.match(/\d+/)||['999'])[0]);
+    return na-nb;});
+  async function apiGet(p){
+    const r=await fetch(SUPA_URL+p,{headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY}});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    return r.json();
+  }
+  async function carregarVinc(){
+    $('vResult').textContent='Carregando v\u00ednculos...';
+    try{
+      const [vendas,vinc,canon]=await Promise.all([
+        apiGet('/rest/v1/vw_rifa_vendas?select=vendedor,n_cotas'),
+        apiGet('/rest/v1/vw_rifa_vendedores?select=*'),
+        apiGet('/rest/v1/vw_rifa_congs_canonicas?select=conselho,nome')
+      ]);
+      vCongMap={};vCongsByCons={};
+      canon.forEach(c=>{vCongMap[c.nome]=c.conselho;
+        (vCongsByCons[c.conselho]=vCongsByCons[c.conselho]||[]).push(c.nome);});
+      const mapV={};vinc.forEach(v=>mapV[v.email]=v);
+      const agg={};vendas.forEach(s=>{agg[s.vendedor]=(agg[s.vendedor]||0)+s.n_cotas;});
+      vRows=Object.keys(agg).sort((a,b)=>agg[b]-agg[a]).map(e=>({
+        email:e,cotas:agg[e],nome:mapV[e]?.nome||'',
+        congregacao:mapV[e]?.congregacao||'',conselho:mapV[e]?.conselho||''}));
+      renderVinc();$('vResult').textContent='';
+    }catch(e){$('vResult').innerHTML=`<span class="pill p-err">ERRO</span>${e.message}`;}
+  }
+  function vSelectHTML(v){
+    let h=`<select data-f="congregacao"><option value="">\u2014 escolher \u2014</option>`;
+    vConsOrder().forEach(cons=>{
+      h+=`<optgroup label="${escH(cons)}">`;
+      vCongsByCons[cons].forEach(n=>{
+        h+=`<option value="${escH(n)}"${n===v.congregacao?' selected':''}>${escH(n)}</option>`;
+      });
+      h+='</optgroup>';
+    });
+    if(v.congregacao&&!(v.congregacao in vCongMap)){
+      h+=`<optgroup label="Outros (legado)"><option value="${escH(v.congregacao)}" selected>${escH(v.congregacao)} (fora da lista)</option></optgroup>`;
+    }
+    return h+'</select>';
+  }
+  function vBadge(r){
+    if(!r.congregacao) return '<span class="c-badge none">sem v\u00ednculo</span>';
+    return `<span class="c-badge">${escH(vCongMap[r.congregacao]||r.conselho||'?')}</span>`;
+  }
+  function vStats(){
+    const faltam=vRows.filter(v=>!v.congregacao).length;
+    $('vStats').innerHTML=`<span class="stat"><b>${vRows.length}</b> vendedores</span>
+      <span class="stat"><b>${vRows.length-faltam}</b> vinculados</span>
+      <span class="stat"><b>${faltam}</b> faltando</span>`;
+  }
+  function renderVinc(){
+    const vis=vRows.filter(v=>!$('vSoPend').checked||!v.congregacao);
+    vStats();
+    $('vTbody').innerHTML=vis.map(v=>`
+      <tr class="${!v.congregacao?'pendente':''}" data-email="${escH(v.email)}">
+        <td><div class="em">${escH(v.email)}</div></td>
+        <td class="ct">${v.cotas}</td>
+        <td><input type="text" data-f="nome" value="${escH(v.nome)}" placeholder="Nome"></td>
+        <td>${vSelectHTML(v)}</td>
+        <td class="cons-cell">${vBadge(v)}</td>
+      </tr>`).join('');
+    $('vTbody').querySelectorAll('select[data-f=congregacao]').forEach(sel=>{
+      sel.addEventListener('change',()=>{
+        const tr=sel.closest('tr'),r=vRows.find(x=>x.email===tr.dataset.email);
+        r.congregacao=sel.value;r.conselho=vCongMap[sel.value]||'';
+        tr.classList.toggle('pendente',!r.congregacao);
+        tr.querySelector('.cons-cell').innerHTML=vBadge(r);
+        vStats();
+      });
+    });
+  }
+  $('vSoPend').onchange=renderVinc;
+  $('vReload').onclick=carregarVinc;
+  $('vSave').onclick=async()=>{
+    if(!senhaEl.value){$('vResult').innerHTML='<span class="pill p-err">ERRO</span>Informe a senha de importa&ccedil;&atilde;o.';return;}
+    $('vSave').disabled=true;$('vResult').innerHTML='Salvando...';
+    try{
+      document.querySelectorAll('#vTbody tr').forEach(tr=>{
+        const r=vRows.find(x=>x.email===tr.dataset.email);
+        if(r) r.nome=tr.querySelector('input[data-f=nome]').value.trim();
+      });
+      const itens=vRows.filter(v=>v.nome||v.congregacao)
+        .map(v=>({email:v.email,nome:v.nome,congregacao:v.congregacao,conselho:v.conselho}));
+      const r=await fetch(SUPA_URL+'/rest/v1/rpc/rpc_salvar_vendedores',{method:'POST',
+        headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},
+        body:JSON.stringify({p_senha:senhaEl.value,p_itens:itens})});
+      const j=await r.json();
+      if(!r.ok||!j.ok){$('vResult').innerHTML=`<span class="pill p-err">ERRO</span>${j&&j.erro==='senha_invalida'?'Senha inv&aacute;lida.':(j.message||j.erro||'Falha ao salvar')}`;}
+      else{$('vResult').innerHTML=`<span class="pill p-ok">OK</span>${j.salvos} vendedor(es) salvos.`;}
+    }catch(e){$('vResult').innerHTML=`<span class="pill p-err">ERRO</span>${e.message}`;}
+    $('vSave').disabled=false;
+  };
+  carregarVinc();
 }
 if(ADMIN) ativarAdmin();
 
