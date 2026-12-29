@@ -300,6 +300,12 @@
       <button class="btn primary" id="btnTop10">
         <svg viewBox="0 0 24 24"><path d="M8 2h8v2h5v4a5 5 0 0 1-5 5h-.4A6 6 0 0 1 13 16.9V19h4v2H7v-2h4v-2.1A6 6 0 0 1 8.4 13H8a5 5 0 0 1-5-5V4h5V2zM5 6v2a3 3 0 0 0 3 3V6H5zm14 0h-3v5a3 3 0 0 0 3-3V6z"/></svg>
         Copiar Top 10</button>
+      <button class="btn" id="btnImgCong">
+        <svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 11l2.5 3 3.5-4.5L19 15H5l3.5-4zM8 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg>
+        Top 10 Congregações</button>
+      <button class="btn" id="btnImgCons">
+        <svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 11l2.5 3 3.5-4.5L19 15H5l3.5-4zM8 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg>
+        Ranking Conselhos</button>
     </div>
 
     <div class="admin" id="adminPanel" style="display:none">
@@ -381,7 +387,7 @@
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
       <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
-      <div><span class="versao">VERS&Atilde;O v11</span>
+      <div><span class="versao">VERS&Atilde;O v12</span>
         <button class="lockbtn" id="lockBtn" title="Acesso restrito" aria-label="Acesso restrito"><svg viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/></svg></button></div>
     </footer>
   </div>
@@ -858,6 +864,128 @@ function ativarAdmin(){
 if(ADMIN) ativarAdmin();
 
 /* ===== Rankings agrupados: conselho + congregacao ===== */
+let GRP={cons:[],congs:[]};
+
+function gerarImagemGrp(titulo,linhas){
+  const W=880,pad=30,headH=120,rowH=72,gap=8,footH=64;
+  const mx=Math.max(1,...linhas.map(x=>x.cotas));
+  const H=headH+linhas.length*(rowH+gap)+footH+20;
+  const cv=document.createElement('canvas'),S=2;
+  cv.width=W*S;cv.height=H*S;
+  const ctx=cv.getContext('2d');ctx.scale(S,S);
+  const rr=(x,y,w,h,r)=>{ctx.beginPath();ctx.moveTo(x+r,y);
+    ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();};
+  ctx.fillStyle='#fafaf9';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#fff';rr(8,8,W-16,H-16,24);ctx.fill();
+  ctx.strokeStyle='rgba(217,119,6,.35)';ctx.lineWidth=2;rr(9,9,W-18,H-18,23);ctx.stroke();
+  ctx.save();rr(8,8,W-16,headH,24);ctx.clip();
+  const g=ctx.createLinearGradient(8,0,W-8,0);
+  g.addColorStop(0,'#92400e');g.addColorStop(.55,'#d97706');g.addColorStop(1,'#f59e0b');
+  ctx.fillStyle=g;ctx.fillRect(8,8,W-16,headH);
+  ctx.fillStyle='rgba(255,255,255,.10)';
+  ctx.beginPath();ctx.arc(W-90,20,110,0,7);ctx.fill();
+  ctx.beginPath();ctx.arc(W-40,headH-10,60,0,7);ctx.fill();
+  ctx.restore();
+  ctx.fillStyle='#fff';ctx.font='800 23px Segoe UI, Arial';
+  ctx.fillText('SHOW DE PR\u00caMIOS DA VIRADA',pad,48);
+  ctx.font='700 15px Segoe UI, Arial';ctx.fillStyle='rgba(255,255,255,.95)';
+  ctx.fillText(titulo.toUpperCase(),pad,76);
+  ctx.font='400 12px Segoe UI, Arial';ctx.fillStyle='rgba(255,255,255,.82)';
+  ctx.fillText('AD Brasil \u2022 Rorain\u00f3polis   |   cada cota = R$ 5,00',pad,98);
+  const med=[['#f6b73c','#d97706'],['#cbd5e1','#94a3b8'],['#e8b48a','#b87a45']];
+  const y0=headH+22;
+  linhas.forEach((x,i)=>{
+    const ry=y0+i*(rowH+gap);
+    ctx.fillStyle=i%2?'rgba(217,119,6,.04)':'rgba(217,119,6,.09)';
+    rr(pad,ry,W-pad*2,rowH,14);ctx.fill();
+    const cx=pad+36,cy=ry+rowH/2;
+    if(i<3){const mg=ctx.createLinearGradient(cx,cy-17,cx,cy+17);
+      mg.addColorStop(0,med[i][0]);mg.addColorStop(1,med[i][1]);ctx.fillStyle=mg;}
+    else ctx.fillStyle='#f1ede4';
+    ctx.beginPath();ctx.arc(cx,cy,17,0,7);ctx.fill();
+    ctx.fillStyle=i<3?'#fff':'#92400e';
+    ctx.font='800 15px Segoe UI, Arial';ctx.textAlign='center';
+    ctx.fillText(String(i+1),cx,cy+5);ctx.textAlign='left';
+    let nome=x.nome;ctx.font='700 15px Segoe UI, Arial';
+    while(ctx.measureText(nome).width>W-pad*2-250&&nome.length>4) nome=nome.slice(0,-2);
+    if(nome!==x.nome) nome=nome.trim()+'\u2026';
+    ctx.fillStyle='#0f172a';ctx.fillText(nome,pad+66,ry+27);
+    ctx.fillStyle='#64748b';ctx.font='400 11px Segoe UI, Arial';
+    ctx.fillText(x.sub,pad+66,ry+45);
+    const bw=W-pad*2-66-160,pct=Math.max(.03,x.cotas/mx);
+    ctx.fillStyle='#f1ede4';rr(pad+66,ry+53,bw,7,4);ctx.fill();
+    const bg=ctx.createLinearGradient(pad+66,0,pad+66+bw,0);
+    bg.addColorStop(0,'#b45309');bg.addColorStop(1,'#f59e0b');
+    ctx.fillStyle=bg;rr(pad+66,ry+53,bw*pct,7,4);ctx.fill();
+    ctx.textAlign='right';
+    ctx.fillStyle='#92400e';ctx.font='800 16px Segoe UI, Arial';
+    ctx.fillText(x.cotas.toLocaleString('pt-BR')+' cotas',W-pad-16,ry+28);
+    ctx.fillStyle='#64748b';ctx.font='600 12px Segoe UI, Arial';
+    ctx.fillText(BRL(x.valor),W-pad-16,ry+48);
+    ctx.textAlign='left';
+  });
+  const fy=y0+linhas.length*(rowH+gap)+14;
+  const tot=linhas.reduce((a,x)=>({c:a.c+x.cotas,v:a.v+x.valor}),{c:0,v:0});
+  ctx.strokeStyle='rgba(217,119,6,.25)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(pad,fy);ctx.lineTo(W-pad,fy);ctx.stroke();
+  ctx.fillStyle='#92400e';ctx.font='700 13px Segoe UI, Arial';
+  ctx.fillText(`Total: ${tot.c.toLocaleString('pt-BR')} cotas \u2022 ${BRL(tot.v)}`,pad,fy+24);
+  ctx.textAlign='right';
+  ctx.fillStyle='#64748b';ctx.font='400 11px Segoe UI, Arial';
+  ctx.fillText('Atualizado em '+new Date().toLocaleString('pt-BR'),W-pad,fy+24);
+  ctx.textAlign='left';
+  return cv;
+}
+
+function txtGrp(titulo,linhas){
+  const med=i=>i===0?'\ud83e\udd47':i===1?'\ud83e\udd48':i===2?'\ud83e\udd49':`${i+1}\u00ba`;
+  const tot=linhas.reduce((a,x)=>({c:a.c+x.cotas,v:a.v+x.valor}),{c:0,v:0});
+  let t=`*${titulo}*\n*Show de Pr\u00eamios da Virada* \u2014 AD Brasil Rorain\u00f3polis\n`;
+  linhas.forEach((x,i)=>{
+    t+=`\n${med(i)} *${x.nome}* \u2014 ${x.cotas} cotas \u2022 ${BRL(x.valor)}\n   ${x.sub}\n`;
+  });
+  t+=`\n*Total:* ${tot.c.toLocaleString('pt-BR')} cotas \u2022 ${BRL(tot.v)}`;
+  t+=`\n_Atualizado em ${new Date().toLocaleString('pt-BR')}_`;
+  return t;
+}
+
+function copiarImagemGrp(titulo,linhas){
+  if(!linhas.length){toast('Sem dados ainda.');return;}
+  const cv=gerarImagemGrp(titulo,linhas);
+  const texto=txtGrp(titulo,linhas);
+  cv.toBlob(async blob=>{
+    try{
+      await navigator.clipboard.write([new ClipboardItem({
+        'image/png':blob,
+        'text/plain':new Blob([texto],{type:'text/plain'})
+      })]);
+      toast('Imagem copiada! Cole no WhatsApp com Ctrl+V.');
+    }catch(e){
+      const a=document.createElement('a');
+      a.href=URL.createObjectURL(blob);
+      a.download=titulo.toLowerCase().replace(/\s+/g,'-')+'.png';
+      a.click();
+      copiar(texto,'Imagem baixada + resumo copiado. Anexe o PNG no WhatsApp.');
+    }
+  },'image/png');
+}
+
+$('btnImgCons').onclick=()=>{
+  const linhas=GRP.cons.map(x=>({
+    nome:x.conselho==='Nao vinculado'?'Aguardando v\u00ednculo':x.conselho,
+    sub:`${x.vendedores} vendedor(es) \u2022 ${x.congregacoes||0} congrega\u00e7\u00f5es \u2022 ${x.lancamentos} lan\u00e7amentos`,
+    cotas:x.cotas,valor:x.valor}));
+  copiarImagemGrp('Ranking por Conselho',linhas);
+};
+$('btnImgCong').onclick=()=>{
+  const linhas=GRP.congs.filter(x=>x.congregacao!=='Nao vinculado').slice(0,10).map(x=>({
+    nome:x.congregacao,
+    sub:`${x.conselho} \u2022 ${x.vendedores} vendedor(es) \u2022 ${x.lancamentos} lan\u00e7amentos`,
+    cotas:x.cotas,valor:x.valor}));
+  copiarImagemGrp('Top 10 Congregacoes',linhas);
+};
+
 async function carregarGrupos(){
   try{
     const hdr={'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY};
@@ -868,6 +996,7 @@ async function carregarGrupos(){
     if(!Array.isArray(rc)||!Array.isArray(rg)||(!rc.length&&!rg.length)) return;
     const ord=(l,campo)=>[...l.filter(x=>x[campo]!=='Nao vinculado'),
                           ...l.filter(x=>x[campo]==='Nao vinculado')];
+    GRP={cons:ord(rc,'conselho'),congs:ord(rg,'congregacao')};
     const renderGrp=(el,lista,campo,mostraCons)=>{
       const mx=Math.max(1,...lista.map(x=>x.cotas||0));
       el.innerHTML=lista.map((x,i)=>{
