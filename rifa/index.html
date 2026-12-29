@@ -139,6 +139,10 @@
   .versao{display:inline-block;padding:2px 10px;border-radius:99px;font-size:10px;font-weight:700;
     letter-spacing:.08em;background:var(--primary-light);color:var(--accent);
     border:1px solid var(--border)}
+  .lockbtn{background:none;border:none;cursor:pointer;padding:4px;vertical-align:middle;
+    color:var(--subtle);opacity:.55;transition:.15s}
+  .lockbtn:hover{opacity:1;color:var(--accent)}
+  .lockbtn svg{width:13px;height:13px;fill:currentColor;display:block}
   .empty{text-align:center;color:var(--muted);padding:40px 0}
   .status{text-align:center;padding:80px 0;color:var(--muted);font-size:15px}
   .status .spinner{width:36px;height:36px;margin:0 auto 14px;border-radius:50%;
@@ -313,7 +317,8 @@
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
       <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
-      <div><span class="versao">VERS&Atilde;O v8</span></div>
+      <div><span class="versao">VERS&Atilde;O v9</span>
+        <button class="lockbtn" id="lockBtn" title="Acesso restrito" aria-label="Acesso restrito"><svg viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/></svg></button></div>
     </footer>
   </div>
 </div>
@@ -561,23 +566,28 @@ async function autoAdmin(){
 }
 if(!ADMIN) autoAdmin();
 
+/* Libera o painel em qualquer dispositivo com a senha (cadeado no rodape
+   ou link com #admin). Sem a senha certa, nada acontece. */
+function pedirSenha(){
+  const pwd = prompt('Senha de importa\u00e7\u00e3o:');
+  if(!pwd) return;
+  fetch(SUPA_URL+'/rest/v1/rpc/rpc_importar_rifa',{method:'POST',
+    headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify({p_senha:pwd,p_vendas:[],p_apenas_conferir:true})})
+  .then(r=>r.json()).then(j=>{
+    if(j && j.ok){
+      localStorage.setItem('rifa_admin','1');
+      localStorage.setItem('rifa_senha',pwd);
+      location.reload();
+    }else{
+      alert('Senha inv\u00e1lida.');
+    }
+  }).catch(()=>alert('Sem conex\u00e3o para validar a senha.'));
+}
+$('lockBtn').onclick = pedirSenha;
 if(location.hash==='#admin' && !ADMIN){
-  const pwd = prompt('Senha de importa\u00e7\u00e3o para liberar o painel neste computador:');
   history.replaceState(null,'',location.pathname);
-  if(pwd){
-    fetch(SUPA_URL+'/rest/v1/rpc/rpc_importar_rifa',{method:'POST',
-      headers:{'apikey':SUPA_KEY,'Authorization':'Bearer '+SUPA_KEY,'Content-Type':'application/json'},
-      body:JSON.stringify({p_senha:pwd,p_vendas:[],p_apenas_conferir:true})})
-    .then(r=>r.json()).then(j=>{
-      if(j && j.ok){
-        localStorage.setItem('rifa_admin','1');
-        localStorage.setItem('rifa_senha',pwd);
-        location.reload();
-      }else{
-        alert('Senha inv\u00e1lida. Painel n\u00e3o ativado.');
-      }
-    }).catch(()=>alert('Sem conex\u00e3o para validar a senha.'));
-  }
+  pedirSenha();
 }
 
 function ativarAdmin(){
