@@ -391,7 +391,7 @@
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
       <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
-      <div><span class="versao">VERS&Atilde;O v18</span>
+      <div><span class="versao">VERS&Atilde;O v19</span>
         <button class="lockbtn" id="lockBtn" title="Acesso restrito" aria-label="Acesso restrito"><svg viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/></svg></button></div>
     </footer>
   </div>
@@ -530,7 +530,6 @@ function txtTop10(){
     t += `${v.cotas} cotas \u2022 ${BRL(v.valor)}\n`;
   });
   t += `\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n`;
-  t += `*Geral:* ${DATA.totais.cotas.toLocaleString('pt-BR')} cotas \u2022 ${BRL(DATA.totais.valor)}`;
   t += `\n_Atualizado em ${new Date().toLocaleString('pt-BR')}_`;
   return t;
 }
@@ -1032,11 +1031,8 @@ function gerarImagemGrp(titulo,linhas,nv){
     ctx.textAlign='left';
   });
   const fy=y0+linhas.length*(rowH+gap)+14;
-  const tot=linhas.reduce((a,x)=>({c:a.c+x.cotas,v:a.v+x.valor}),{c:0,v:0});
   ctx.strokeStyle='rgba(217,119,6,.25)';ctx.lineWidth=1;
   ctx.beginPath();ctx.moveTo(pad,fy);ctx.lineTo(W-pad,fy);ctx.stroke();
-  ctx.fillStyle='#92400e';ctx.font='700 13px Segoe UI, Arial';
-  ctx.fillText(`Total: ${tot.c.toLocaleString('pt-BR')} cotas \u2022 ${BRL(tot.v)}`,pad,fy+24);
   ctx.textAlign='right';
   ctx.fillStyle='#64748b';ctx.font='400 11px Segoe UI, Arial';
   ctx.fillText('Atualizado em '+new Date().toLocaleString('pt-BR'),W-pad,fy+24);
@@ -1051,13 +1047,11 @@ function gerarImagemGrp(titulo,linhas,nv){
 
 function txtGrp(titulo,linhas,nv){
   const med=i=>i===0?'\ud83e\udd47':i===1?'\ud83e\udd48':i===2?'\ud83e\udd49':`${i+1}\u00ba`;
-  const tot=linhas.reduce((a,x)=>({c:a.c+x.cotas,v:a.v+x.valor}),{c:0,v:0});
   let t=`\ud83c\udfc6 *${titulo.toUpperCase()}*\n*Show de Pr\u00eamios da Virada*\nAD Brasil Rorain\u00f3polis\n`;
   linhas.forEach((x,i)=>{
     t+=`\n${med(i)} *${x.nome}* \u2014 ${x.cotas} cotas \u2022 ${BRL(x.valor)}\n   ${x.sub}\n`;
   });
   t+=`\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n`;
-  t+=`*Total:* ${tot.c.toLocaleString('pt-BR')} cotas \u2022 ${BRL(tot.v)}\n`;
   if(nv&&nv.cotas){
     t+=`\n\u26a0\ufe0f *Cotas ainda n\u00e3o distribu\u00eddas:* ${nv.cotas.toLocaleString('pt-BR')} cotas (${BRL(nv.valor)}) \u2014 lan\u00e7amentos de vendedores que ainda estamos identificando.\n`;
   }
