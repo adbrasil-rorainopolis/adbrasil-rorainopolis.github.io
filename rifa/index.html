@@ -391,7 +391,7 @@
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
       <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
-      <div><span class="versao">VERS&Atilde;O v17</span>
+      <div><span class="versao">VERS&Atilde;O v18</span>
         <button class="lockbtn" id="lockBtn" title="Acesso restrito" aria-label="Acesso restrito"><svg viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/></svg></button></div>
     </footer>
   </div>
@@ -427,6 +427,7 @@ async function carregar(){
                      n_cotas:s.n_cotas, valor:Number(s.valor), numeros:s.numeros});
   });
   const vendedores = Object.values(map).map(d=>({...d, compradores:d.compradores.size,
+    compSet:d.compradores, emails:[d.email],
     detalhes:d.detalhes.sort((a,b)=>a.data<b.data?-1:1)}));
   vendedores.sort((a,b)=>b.cotas-a.cotas||b.valor-a.valor||a.email.localeCompare(b.email));
 
@@ -443,9 +444,59 @@ async function carregar(){
 
 let DATA=null, maxCotas=1;
 let VINC={};
+let GRUPO={}, NOME_GRUPO={};
 let sortKey='cotas', busca='';
 const escA=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
-const nomeVend=v=>(VINC[v.email]||{}).nome||v.apelido;
+const vincVend=v=>((v.emails||[v.email]).map(e=>VINC[e]).find(i=>i&&(i.congregacao||i.nome))||{});
+const nomeVend=v=>NOME_GRUPO[GRUPO[v.email]]||(vincVend(v).nome)||v.apelido;
+
+/* Une emails do mesmo vendedor: criterio = MESMO NOME digitado no vinculo
+   (igual ou um prefixo do outro, ex.: 'Miss. Cleonice' = 'Miss. Cleonice Moura') */
+const normNome=s=>String(s||'').toLowerCase().trim().replace(/\s+/g,' ');
+function buildGrupos(){
+  GRUPO={};NOME_GRUPO={};
+  const items=Object.entries(VINC).filter(([e,v])=>v.nome)
+    .map(([e,v])=>({e,n:normNome(v.nome),orig:v.nome.trim()}));
+  const nomes=[...new Set(items.map(i=>i.n))].sort((a,b)=>a.length-b.length);
+  const rep={};
+  nomes.forEach(n=>{
+    rep[n]=n;
+    for(const k of Object.keys(rep)){
+      const kk=rep[k];
+      if(n===kk||kk.startsWith(n+' ')){rep[n]=kk;break;}
+      if(n.startsWith(kk+' ')){rep[kk]=n;rep[n]=n;break;}
+    }
+  });
+  items.forEach(({e,n,orig})=>{
+    const g=rep[n];GRUPO[e]=g;
+    if(!NOME_GRUPO[g]||orig.length>NOME_GRUPO[g].length)NOME_GRUPO[g]=orig;
+  });
+}
+function agruparVendedores(){
+  const map={};
+  DATA.rawVendedores.forEach(v=>{
+    const k=GRUPO[v.email]||v.email;
+    if(!map[k]) map[k]={...v,emails:[v.email],compSet:new Set(v.compSet),detalhes:[...v.detalhes]};
+    else{
+      const g=map[k];
+      g.cotas+=v.cotas;g.valor+=v.valor;g.vendas+=v.vendas;
+      v.compSet.forEach(c=>g.compSet.add(c));
+      g.detalhes=g.detalhes.concat(v.detalhes);
+      g.emails.push(v.email);
+    }
+  });
+  DATA.vendedores=Object.values(map).map(g=>{
+    g.compradores=g.compSet.size;
+    g.detalhes.sort((a,b)=>a.data<b.data?-1:1);
+    return g;
+  });
+  DATA.vendedores.sort((a,b)=>b.cotas-a.cotas||b.valor-a.valor);
+  maxCotas=Math.max(1,...DATA.vendedores.map(v=>v.cotas));
+}
+function syncGrupos(){
+  if(!DATA||!Object.keys(VINC).length) return;
+  buildGrupos();agruparVendedores();podium();render();
+}
 const openRows = new Set(), closedManually = new Set();
 
 function toast(msg){
@@ -472,7 +523,7 @@ function txtTop10(){
   let t = '\ud83c\udfc6 *RANKING DE VENDEDORES*\n*Show de Pr\u00eamios da Virada*\nAD Brasil Rorain\u00f3polis\n\n';
   t += '*TOP 10:*\n';
   ord.forEach((v,i)=>{
-    const iv=VINC[v.email]||{};
+    const iv=vincVend(v);
     t += `\n${medalha(i)} *${i+1}\u00ba* ${nomeVend(v)}\n`;
     if(iv.congregacao) t += `${iv.congregacao} \u2022 ${iv.conselho||''}\n`;
     else t += `${v.email}\n`;
@@ -484,7 +535,7 @@ function txtTop10(){
   return t;
 }
 function txtVendedor(v){
-  let t = `*VENDAS DE ${nomeVend(v).toUpperCase()}*\n${v.email}\n\n`;
+  let t = `*VENDAS DE ${nomeVend(v).toUpperCase()}*\n${(v.emails||[v.email]).join(' \u2022 ')}\n\n`;
   v.detalhes.forEach(s=>{
     t += `\u2022 ${s.comprador} \u2014 ${s.n_cotas} cota${s.n_cotas>1?'s':''} (${s.numeros.join(', ')}) \u2014 ${BRL(s.valor)}\n`;
   });
@@ -494,7 +545,7 @@ function txtVendedor(v){
 $('btnTop10').onclick = ()=>{
   const ord=[...DATA.vendedores].sort((a,b)=>b.cotas-a.cotas||b.valor-a.valor).slice(0,10);
   const linhas=ord.map(v=>{
-    const iv=VINC[v.email]||{};
+    const iv=vincVend(v);
     return {nome:nomeVend(v),
       sub: iv.congregacao? `${iv.congregacao} \u2022 ${iv.conselho||''}` : v.email,
       cotas:v.cotas, valor:v.valor};
@@ -523,7 +574,7 @@ function podium(){
       <div class="pos">${p}&ordm; lugar</div>
       <div class="medal m${p}">${p}</div>
       <div class="who">${nomeVend(v)}</div>
-      <div class="mail">${v.email}</div>
+      <div class="mail">${(v.emails||[v.email]).join(' \u00b7 ')}</div>
       <div class="cotas">${v.cotas}<small>cotas &bull; ${BRL(v.valor)}</small></div>
     </div>`;
   }).join('');
@@ -566,7 +617,7 @@ function render(){
   let list = [...DATA.vendedores];
   if(fc||fg){
     list = list.filter(v=>{
-      const iv=VINC[v.email]||{};
+      const iv=vincVend(v);
       if(fc==='__nv'){ if(iv.conselho) return false; }
       else if(fc && iv.conselho!==fc) return false;
       if(fg==='__nv'){ if(iv.congregacao) return false; }
@@ -576,7 +627,7 @@ function render(){
   }
   if(q){
     list = list.filter(v=>{
-      const matchSeller = v.email.includes(q)||v.apelido.toLowerCase().includes(q)||nomeVend(v).toLowerCase().includes(q);
+      const matchSeller = (v.emails||[v.email]).some(e=>e.includes(q))||v.apelido.toLowerCase().includes(q)||nomeVend(v).toLowerCase().includes(q);
       const hits = v.detalhes.map((s,i)=>matchSale(s,q,qDigits)?i:-1).filter(i=>i>=0);
       if(matchSeller){ hitMap[v.email]=[]; return true; }
       if(hits.length){ hitMap[v.email]=hits; autoOpen.add(v.email); return true; }
@@ -603,8 +654,8 @@ function render(){
     tr.className = 'seller'+(isOpen?' open':'');
     tr.innerHTML = `
       <td><span class="badge b${pos<=3?pos:''}">${pos}</span></td>
-      <td class="who"><div class="n">${nomeVend(v)}</div><div class="e">${v.email}</div>
-        ${(VINC[v.email]||{}).congregacao?`<div class="e2">${VINC[v.email].congregacao} \u2022 ${VINC[v.email].conselho||''}</div>`:''}
+      <td class="who"><div class="n">${nomeVend(v)}</div><div class="e">${(v.emails||[v.email]).join(' \u00b7 ')}</div>
+        ${vincVend(v).congregacao?`<div class="e2">${vincVend(v).congregacao} \u2022 ${vincVend(v).conselho||''}</div>`:''}
         <div class="minibar"><i style="width:${(v.cotas/maxCotas*100).toFixed(1)}%"></i></div>
         <div class="meta-mob">${v.vendas} venda${v.vendas>1?'s':''} \u2022 ${v.compradores} comprador${v.compradores>1?'es':''}</div>
         <span class="toggle-hint">ver vendas ▾</span></td>
@@ -1063,7 +1114,7 @@ async function carregarGrupos(){
     if(Array.isArray(rv)){
       VINC={}; rv.forEach(v=>{ if(v.email) VINC[v.email]={nome:v.nome||'',congregacao:v.congregacao||'',conselho:v.conselho||''}; });
       preencherFiltros();
-      if(DATA){podium();render();}
+      syncGrupos();
     }
     if(!Array.isArray(rc)||!Array.isArray(rg)||(!rc.length&&!rg.length)) return;
     const ord=(l,campo)=>[...l.filter(x=>x[campo]!=='Nao vinculado'),
@@ -1091,10 +1142,12 @@ carregarGrupos();
 
 carregar().then(d=>{
   DATA = d;
+  DATA.rawVendedores = d.vendedores;
   maxCotas = Math.max(1, ...d.vendedores.map(v=>v.cotas));
   $('loading').style.display='none';
   $('app').style.display='block';
   preencherTotais(); podium(); render();
+  syncGrupos();
 }).catch(e=>{
   $('loading').innerHTML =
     '<div class="err">N&atilde;o foi poss&iacute;vel carregar os dados.<br>Verifique sua internet e recarregue a p&aacute;gina.</div>';
