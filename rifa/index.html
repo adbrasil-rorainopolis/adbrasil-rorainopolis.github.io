@@ -391,7 +391,7 @@
     <footer>
       <div>Toque em um vendedor para ver o detalhamento das vendas.</div>
       <div>Dados atualizados em tempo real &bull; &Uacute;ltima carga: <span id="gerado"></span></div>
-      <div><span class="versao">VERS&Atilde;O v15</span>
+      <div><span class="versao">VERS&Atilde;O v16</span>
         <button class="lockbtn" id="lockBtn" title="Acesso restrito" aria-label="Acesso restrito"><svg viewBox="0 0 24 24"><path d="M12 1a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-1V6a5 5 0 0 0-5-5zm-3 8V6a3 3 0 1 1 6 0v3H9z"/></svg></button></div>
     </footer>
   </div>
@@ -469,15 +469,17 @@ function copiar(texto, msg){
 function txtTop10(){
   const ord = [...DATA.vendedores].sort((a,b)=>b.cotas-a.cotas||b.valor-a.valor).slice(0,10);
   const medalha = i => i===0?'\ud83e\udd47':i===1?'\ud83e\udd48':i===2?'\ud83e\udd49':'';
-  let t = '*RANKING DE VENDEDORES*\n*Show de Pr\u00eamios da Virada*\nAD Brasil Rorain\u00f3polis\n\n';
-  t += 'Quem vende mais \u00e9 quem _lan\u00e7ou_ mais compras usando o pr\u00f3prio e-mail. ';
-  t += 'Cada cota = 1 n\u00famero da rifa (R$ 5,00).\n\n*TOP 10 \u2014 MAIORES VENDEDORES*\n';
+  let t = '\ud83c\udfc6 *RANKING DE VENDEDORES*\n*Show de Pr\u00eamios da Virada*\nAD Brasil Rorain\u00f3polis\n\n';
+  t += '*TOP 10:*\n';
   ord.forEach((v,i)=>{
+    const iv=VINC[v.email]||{};
     t += `\n${medalha(i)} *${i+1}\u00ba* ${nomeVend(v)}\n`;
-    t += `${v.email}\n`;
-    t += `${v.cotas} cotas \u2022 ${BRL(v.valor)} \u2022 ${v.compradores} comprador${v.compradores>1?'es':''}\n`;
+    if(iv.congregacao) t += `${iv.congregacao} \u2022 ${iv.conselho||''}\n`;
+    else t += `${v.email}\n`;
+    t += `${v.cotas} cotas \u2022 ${BRL(v.valor)}\n`;
   });
-  t += `\n*Geral:* ${DATA.totais.cotas.toLocaleString('pt-BR')} cotas vendidas \u2022 ${BRL(DATA.totais.valor)} arrecadados`;
+  t += `\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n`;
+  t += `*Geral:* ${DATA.totais.cotas.toLocaleString('pt-BR')} cotas \u2022 ${BRL(DATA.totais.valor)}`;
   t += `\n_Atualizado em ${new Date().toLocaleString('pt-BR')}_`;
   return t;
 }
@@ -910,8 +912,8 @@ if(ADMIN) ativarAdmin();
 /* ===== Rankings agrupados: conselho + congregacao ===== */
 let GRP={cons:[],congs:[]};
 
-function gerarImagemGrp(titulo,linhas){
-  const W=880,pad=30,headH=120,rowH=72,gap=8,footH=64;
+function gerarImagemGrp(titulo,linhas,nv){
+  const W=880,pad=30,headH=120,rowH=72,gap=8,footH=(nv&&nv.cotas)?92:64;
   const mx=Math.max(1,...linhas.map(x=>x.cotas));
   const H=headH+linhas.length*(rowH+gap)+footH+20;
   const cv=document.createElement('canvas'),S=2;
@@ -979,25 +981,34 @@ function gerarImagemGrp(titulo,linhas){
   ctx.fillStyle='#64748b';ctx.font='400 11px Segoe UI, Arial';
   ctx.fillText('Atualizado em '+new Date().toLocaleString('pt-BR'),W-pad,fy+24);
   ctx.textAlign='left';
+  if(nv&&nv.cotas){
+    ctx.fillStyle='rgba(217,119,6,.10)';rr(pad,fy+34,W-pad*2,26,8);ctx.fill();
+    ctx.fillStyle='#b45309';ctx.font='600 11.5px Segoe UI, Arial';
+    ctx.fillText(`\u26a0 Cotas ainda n\u00e3o distribu\u00eddas: ${nv.cotas.toLocaleString('pt-BR')} cotas (${BRL(nv.valor)}) \u2014 vendedores em identifica\u00e7\u00e3o`,pad+10,fy+51);
+  }
   return cv;
 }
 
-function txtGrp(titulo,linhas){
+function txtGrp(titulo,linhas,nv){
   const med=i=>i===0?'\ud83e\udd47':i===1?'\ud83e\udd48':i===2?'\ud83e\udd49':`${i+1}\u00ba`;
   const tot=linhas.reduce((a,x)=>({c:a.c+x.cotas,v:a.v+x.valor}),{c:0,v:0});
-  let t=`*${titulo}*\n*Show de Pr\u00eamios da Virada* \u2014 AD Brasil Rorain\u00f3polis\n`;
+  let t=`\ud83c\udfc6 *${titulo.toUpperCase()}*\n*Show de Pr\u00eamios da Virada*\nAD Brasil Rorain\u00f3polis\n`;
   linhas.forEach((x,i)=>{
     t+=`\n${med(i)} *${x.nome}* \u2014 ${x.cotas} cotas \u2022 ${BRL(x.valor)}\n   ${x.sub}\n`;
   });
-  t+=`\n*Total:* ${tot.c.toLocaleString('pt-BR')} cotas \u2022 ${BRL(tot.v)}`;
+  t+=`\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n`;
+  t+=`*Total:* ${tot.c.toLocaleString('pt-BR')} cotas \u2022 ${BRL(tot.v)}\n`;
+  if(nv&&nv.cotas){
+    t+=`\n\u26a0\ufe0f *Cotas ainda n\u00e3o distribu\u00eddas:* ${nv.cotas.toLocaleString('pt-BR')} cotas (${BRL(nv.valor)}) \u2014 lan\u00e7amentos de vendedores que ainda estamos identificando.\n`;
+  }
   t+=`\n_Atualizado em ${new Date().toLocaleString('pt-BR')}_`;
   return t;
 }
 
-function copiarImagemGrp(titulo,linhas){
+function copiarImagemGrp(titulo,linhas,nv){
   if(!linhas.length){toast('Sem dados ainda.');return;}
-  const cv=gerarImagemGrp(titulo,linhas);
-  const texto=txtGrp(titulo,linhas);
+  const cv=gerarImagemGrp(titulo,linhas,nv);
+  const texto=txtGrp(titulo,linhas,nv);
   cv.toBlob(async blob=>{
     try{
       await navigator.clipboard.write([new ClipboardItem({
@@ -1016,18 +1027,20 @@ function copiarImagemGrp(titulo,linhas){
 }
 
 $('btnImgCons').onclick=()=>{
-  const linhas=GRP.cons.map(x=>({
-    nome:x.conselho==='Nao vinculado'?'Aguardando v\u00ednculo':x.conselho,
+  const nv=GRP.cons.find(x=>x.conselho==='Nao vinculado');
+  const linhas=GRP.cons.filter(x=>x.conselho!=='Nao vinculado').map(x=>({
+    nome:x.conselho,
     sub:`${x.vendedores} vendedor(es) \u2022 ${x.congregacoes||0} congrega\u00e7\u00f5es \u2022 ${x.lancamentos} lan\u00e7amentos`,
     cotas:x.cotas,valor:x.valor}));
-  copiarImagemGrp('Ranking por Conselho',linhas);
+  copiarImagemGrp('Ranking por Conselho',linhas,nv);
 };
 $('btnImgCong').onclick=()=>{
+  const nv=GRP.congs.find(x=>x.congregacao==='Nao vinculado');
   const linhas=GRP.congs.filter(x=>x.congregacao!=='Nao vinculado').slice(0,10).map(x=>({
     nome:x.congregacao,
     sub:`${x.conselho} \u2022 ${x.vendedores} vendedor(es) \u2022 ${x.lancamentos} lan\u00e7amentos`,
     cotas:x.cotas,valor:x.valor}));
-  copiarImagemGrp('Top 10 Congregacoes',linhas);
+  copiarImagemGrp('Top 10 Congregacoes',linhas,nv);
 };
 
 async function carregarGrupos(){
